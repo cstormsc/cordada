@@ -1,0 +1,413 @@
+"""Turns trouble codes and a history of live readings into findings with repair tips.
+
+Pure logic, no adapter or UI code, so it can be tested on its own.
+Thresholds are typical values for a petrol engine like the Suzuki SX4's
+1.6 (M16A) or 2.0 (J20A); they are guidance, not a verdict.
+"""
+
+from dataclasses import dataclass, field
+from statistics import mean, pstdev
+
+# Severity order: problem > check > info > ok
+HEALTHY_TITLE = "Data looks healthy: if it still shakes, suspect mounts"
+PROBLEM, CHECK, INFO, OK = "problem", "check", "info", "ok"
+ORDER = {PROBLEM: 0, CHECK: 1, INFO: 2, OK: 3}
+
+
+@dataclass
+class Finding:
+    level: str
+    title: str
+    why: str
+    tips: list = field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Trouble-code tips (most common codes on small 4-cylinder petrol engines)
+# ---------------------------------------------------------------------------
+CODE_TIPS = {
+    "P0171": ("Mixture too lean", [
+        "Look for vacuum leaks: intake hoses, PCV hose, brake booster hose, intake gasket.",
+        "After injector work, check the injector O-rings and that the fuel rail is fully seated.",
+        "Check the fuel hose you replaced for leaks and correct clamping.",
+        "Clean the mass air flow sensor with MAF cleaner (never touch the wire).",
+        "If trims stay high at 2500 rpm too, test fuel pressure (pump, filter, regulator).",
+    ]),
+    "P0172": ("Mixture too rich", [
+        "Check for a leaking or stuck-open injector (fuel smell, black plugs).",
+        "Check the air filter is not blocked.",
+        "A contaminated MAF or a failing upstream O2 sensor can also cause it.",
+    ]),
+    "P0300": ("Random misfire", [
+        "Usually a shared cause: vacuum leak, low fuel pressure, or poor fuel.",
+        "Check fuel trims: if they are high positive, fix the lean condition first.",
+        "Inspect plugs and coils for cracks or oil in the plug wells (valve cover gasket).",
+    ]),
+    "P0101": ("Air flow sensor reading out of range", [
+        "Clean the MAF sensor and check for leaks between the MAF and throttle body.",
+        "Check the air filter and its housing clips.",
+    ]),
+    "P0102": ("Air flow sensor signal low", [
+        "Check the MAF connector and wiring; clean the sensor.",
+    ]),
+    "P0113": ("Intake air temperature sensor high (open circuit)", [
+        "Check the sensor connector; on many Suzukis it is built into the MAF.",
+    ]),
+    "P0117": ("Coolant temperature sensor low", ["Check the sensor and its wiring for a short."]),
+    "P0118": ("Coolant temperature sensor high", ["Check the sensor connector and wiring for an open circuit."]),
+    "P0128": ("Engine takes too long to warm up", [
+        "Thermostat stuck open: replace it (cheap and common).",
+        "After a radiator job, make sure the system is bled of air.",
+    ]),
+    "P0130": ("Upstream O2 sensor circuit", ["Check the sensor wiring and connector; replace the sensor if old."]),
+    "P0131": ("Upstream O2 sensor low voltage", ["Check for exhaust leaks before the sensor, then the sensor itself."]),
+    "P0133": ("Upstream O2 sensor slow response", ["The sensor is ageing; replace the upstream O2 sensor."]),
+    "P0134": ("Upstream O2 sensor no activity", ["Check the heater fuse, wiring, then the sensor."]),
+    "P0135": ("Upstream O2 sensor heater", ["Check the O2 heater fuse and wiring; usually the sensor needs replacing."]),
+    "P0141": ("Downstream O2 sensor heater", ["Check the fuse and wiring; usually the sensor needs replacing."]),
+    "P0325": ("Knock sensor circuit", ["Check the knock sensor connector and wiring; a faulty one can retard timing."]),
+    "P0335": ("Crankshaft position sensor", [
+        "Can cause stalling or no-start. Check the sensor, its connector, and the reluctor gap.",
+    ]),
+    "P0340": ("Camshaft position sensor", ["Check the sensor and connector; also confirm timing chain is not stretched."]),
+    "P0011": ("Camshaft timing over-advanced", [
+        "Check the engine oil level and condition first (variable valve timing uses oil pressure).",
+        "Then check the oil control valve and its screen filter.",
+    ]),
+    "P0010": ("Camshaft timing actuator circuit", ["Check the oil control valve connector and solenoid."]),
+    "P0400": ("EGR flow", ["Clean the EGR valve and passages of carbon."]),
+    "P0401": ("EGR flow too low", ["Clean the EGR valve and passages of carbon."]),
+    "P0420": ("Catalytic converter efficiency low", [
+        "Fix any misfire or mixture problem first; they damage the converter.",
+        "Check for exhaust leaks and the downstream O2 sensor before replacing the converter.",
+    ]),
+    "P0442": ("Small evaporative (EVAP) leak", ["Check the fuel cap seal first, then EVAP hoses."]),
+    "P0455": ("Large evaporative (EVAP) leak", ["Fuel cap loose or missing; then check the purge valve and hoses."]),
+    "P0456": ("Very small EVAP leak", ["Replace the fuel cap seal; check EVAP hoses."]),
+    "P0443": ("EVAP purge valve circuit", ["Check the purge valve connector; a stuck-open purge valve can make idle rough."]),
+    "P0500": ("Vehicle speed sensor", ["Check the speed sensor on the gearbox and its wiring."]),
+    "P0505": ("Idle air control", [
+        "Clean the throttle body and idle air passage; carbon here causes uneven idle.",
+    ]),
+    "P0506": ("Idle speed lower than expected", ["Clean the throttle body; check for heavy load from the alternator or A/C."]),
+    "P0507": ("Idle speed higher than expected", ["Look for a vacuum leak; clean the throttle body."]),
+    "P0562": ("System voltage low", ["Test the battery and alternator output (should be 13.5–14.7 V running)."]),
+    "P0700": ("Transmission control fault", ["The gearbox module has its own code; it needs a scanner that reads the TCM."]),
+}
+for _cyl in range(1, 5):
+    CODE_TIPS[f"P030{_cyl}"] = (f"Misfire in cylinder {_cyl}", [
+        f"Swap the cylinder {_cyl} coil with a neighbouring one, clear codes, and drive: "
+        "if the misfire moves, replace the coil.",
+        f"If it stays, swap the spark plug; check it for cracks or fouling.",
+        f"If it still stays on cylinder {_cyl}: injector (swap test) or a compression test.",
+        "Since you cleaned the injectors, check that this injector's connector and O-ring are seated.",
+    ])
+for _cyl in range(1, 5):
+    CODE_TIPS[f"P020{_cyl}"] = (f"Injector circuit, cylinder {_cyl}", [
+        "Check the injector connector (easy to leave loose after injector work) and wiring.",
+    ])
+    CODE_TIPS[f"P035{_cyl}"] = (f"Ignition coil circuit, cylinder {_cyl}", [
+        "Check the coil connector and wiring; swap coils to confirm.",
+    ])
+
+PREFIX_TIPS = {
+    "P": "Engine or transmission code.",
+    "C": "Chassis code (often ABS); needs a scanner that reads that module for detail.",
+    "B": "Body code (airbags, lights, comfort); needs a manufacturer-level scanner.",
+    "U": "Network communication code between modules; check wiring and battery health.",
+}
+
+
+def code_findings(codes):
+    """codes: list of (code, kind, description)."""
+    out = []
+    for code, kind, desc in codes:
+        title, tips = CODE_TIPS.get(code, (desc, []))
+        if not tips:
+            if len(code) > 1 and code[1] in "123":
+                tips = ["Manufacturer-specific code: look it up for the Suzuki SX4 by number."]
+            else:
+                tips = [PREFIX_TIPS.get(code[:1], "Look this code up by number.")]
+        level = PROBLEM if kind == "Stored" else CHECK
+        why = f"{kind} code {code}" + ("" if kind == "Stored" else
+                                       " (seen once, not yet confirmed; no warning light yet)")
+        out.append(Finding(level, f"{code}: {title}", why, tips))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Live-data rules
+# ---------------------------------------------------------------------------
+def _vals(history, key, rows=None):
+    rows = history if rows is None else rows
+    return [r[key] for r in rows if isinstance(r.get(key), (int, float))]
+
+
+def _avg(history, key, rows=None):
+    v = _vals(history, key, rows)
+    return mean(v) if v else None
+
+
+def live_findings(history, misfires=None):
+    """history: list of dicts {pid name: float or str}, oldest first, about 1 per second.
+    misfires: optional {cylinder: count} from the Mode 06 misfire monitor."""
+    out = []
+    if misfires:
+        out += _misfire_findings(misfires)
+    if len(history) < 10:
+        out.append(Finding(INFO, "Collecting live data…",
+                           "Need about 10 seconds of readings before judging anything."))
+        return out
+
+    recent = history[-60:]
+    coolant = _avg(history, "COOLANT_TEMP", recent)
+    run_time = _vals(history, "RUN_TIME", recent)
+    run_time = run_time[-1] if run_time else None
+
+    # --- Battery / charging -------------------------------------------------
+    volts = _avg(history, "CONTROL_MODULE_VOLTAGE", recent)
+    rpm_now = _avg(history, "RPM", recent[-5:])
+    if volts is not None and rpm_now and rpm_now > 400:
+        if volts < 13.0:
+            out.append(Finding(PROBLEM, f"Charging voltage low ({volts:.1f} V)",
+                               "With the engine running it should be 13.5–14.7 V.",
+                               ["Test the alternator and its belt; check battery terminals.",
+                                "Low voltage weakens the coils and can make idle rough."]))
+        elif volts > 15.0:
+            out.append(Finding(PROBLEM, f"Charging voltage high ({volts:.1f} V)",
+                               "Above 15 V the regulator is overcharging.",
+                               ["Have the alternator regulator checked."]))
+
+    # --- Temperature --------------------------------------------------------
+    if coolant is not None:
+        if coolant > 105:
+            out.append(Finding(PROBLEM, f"Engine running hot ({coolant:.0f} °C)",
+                               "Normal is 85–95 °C. Stop and let it cool if it keeps rising.",
+                               ["After a radiator replacement, trapped air is the usual cause: "
+                                "bleed the cooling system with the heater on full.",
+                                "Check the radiator fan switches on around 95–100 °C.",
+                                "Check coolant level (cold) and for leaks at the new hoses."]))
+        elif coolant < 75 and run_time and run_time > 600:
+            out.append(Finding(CHECK, f"Engine not warming up ({coolant:.0f} °C after "
+                                      f"{run_time / 60:.0f} min)",
+                               "Should reach 85–95 °C within about 10 minutes.",
+                               ["Thermostat stuck open: replace it.",
+                                "A cold engine runs richer and less smoothly."]))
+        elif coolant < 75:
+            out.append(Finding(INFO, f"Engine still warming up ({coolant:.0f} °C)",
+                               "Fuel trim and idle checks are only reliable above about 80 °C.",
+                               ["Let it idle until the temperature settles."]))
+
+    warm = coolant is not None and coolant >= 80
+
+    # --- Open/closed loop ---------------------------------------------------
+    loop = [r.get("FUEL_STATUS") for r in recent if isinstance(r.get("FUEL_STATUS"), str)]
+    if warm and loop and all("fault" in s.lower() or "system failure" in s.lower() for s in loop[-5:]):
+        out.append(Finding(PROBLEM, "Fuel control has a fault",
+                           f"The ECU reports: {loop[-1]}.",
+                           ["Usually an O2 sensor problem; check codes and the O2 reading."]))
+
+    # Split readings into warm idle and around 2500 rpm
+    idle = [r for r in history if _num(r, "RPM") and r["RPM"] < 1100
+            and _num(r, "COOLANT_TEMP") and r["COOLANT_TEMP"] >= 80]
+    cruise = [r for r in history if _num(r, "RPM") and 2200 <= r["RPM"] <= 3000
+              and _num(r, "COOLANT_TEMP") and r["COOLANT_TEMP"] >= 80]
+
+    # --- Fuel trims ---------------------------------------------------------
+    def total_trim(rows):
+        s, l = _avg(history, "SHORT_FUEL_TRIM_1", rows), _avg(history, "LONG_FUEL_TRIM_1", rows)
+        if s is None or l is None:
+            return None
+        return s + l
+
+    t_idle = total_trim(idle[-60:]) if len(idle) >= 10 else None
+    t_cruise = total_trim(cruise[-30:]) if len(cruise) >= 8 else None
+    trims_bad = False
+
+    if t_idle is not None:
+        if t_idle > 10:
+            trims_bad = True
+            if t_cruise is not None and t_cruise < t_idle - 6:
+                out.append(Finding(PROBLEM, f"Vacuum leak likely (trims +{t_idle:.0f}% at idle, "
+                                            f"{t_cruise:+.0f}% at 2500 rpm)",
+                                   "The engine is lean at idle and the extra fuel is no longer "
+                                   "needed at higher revs: classic unmetered air.",
+                                   ["Spray carb cleaner or use a smoke test around the intake; "
+                                    "idle changes when you hit the leak.",
+                                    "Check injector O-rings and intake hoses disturbed by your "
+                                    "injector and fuel rail work.",
+                                    "Check PCV valve hose and brake booster hose."]))
+            elif t_cruise is not None:
+                out.append(Finding(PROBLEM, f"Lean at all speeds (trims +{t_idle:.0f}% idle, "
+                                            f"+{t_cruise:.0f}% at 2500 rpm)",
+                                   "Lean everywhere points at fuel delivery or air metering "
+                                   "rather than a vacuum leak.",
+                                   ["Test fuel pressure; check the fuel filter and pump.",
+                                    "Inspect the fuel hose you replaced for seepage.",
+                                    "Clean the MAF sensor."]))
+            else:
+                out.append(Finding(PROBLEM, f"Running lean at idle (trims +{t_idle:.0f}%)",
+                                   "Normal is within about ±8%. The ECU is adding fuel to "
+                                   "compensate for extra air or too little fuel.",
+                                   ["Hold 2500 rpm for 30 seconds: the app will then tell a "
+                                    "vacuum leak apart from a fuel delivery problem.",
+                                    "Check injector O-rings and intake hoses first."]))
+        elif t_idle < -10:
+            trims_bad = True
+            out.append(Finding(PROBLEM, f"Running rich at idle (trims {t_idle:.0f}%)",
+                               "The ECU is taking fuel away: too much fuel is getting in.",
+                               ["Check for a leaking injector (common after cleaning if a "
+                                "seal was damaged) or high fuel pressure.",
+                                "Check the EVAP purge valve is not stuck open.",
+                                "A dirty air filter or failing O2 sensor can also cause it."]))
+        else:
+            out.append(Finding(OK, f"Fuel trims normal at idle ({t_idle:+.0f}%)",
+                               "No sign of a vacuum leak or fuel delivery problem."))
+    elif warm and _vals(history, "LONG_FUEL_TRIM_1", recent):
+        out.append(Finding(INFO, "Waiting for steady warm idle",
+                           "Let the engine idle (below 1100 rpm) for a minute to judge fuel trims."))
+
+    if t_cruise is None and t_idle is not None and abs(t_idle) > 10:
+        pass  # tip already asks for the 2500 rpm test
+    elif t_cruise is None and t_idle is not None:
+        out.append(Finding(INFO, "Optional: hold 2500 rpm for 30 seconds",
+                           "Comparing trims at idle and 2500 rpm separates a vacuum leak "
+                           "from a fuel delivery problem."))
+
+    # --- Idle quality -------------------------------------------------------
+    idle_recent = idle[-30:]
+    rough = False
+    if len(idle_recent) >= 15:
+        rpms = _vals(history, "RPM", idle_recent)
+        avg_rpm, sd_rpm = mean(rpms), pstdev(rpms)
+        if sd_rpm > 35:
+            rough = True
+            out.append(Finding(PROBLEM, f"Idle speed unsteady (±{sd_rpm:.0f} rpm)",
+                               "A smooth idle varies by less than about 25 rpm.",
+                               ["With no misfire codes, clean the throttle body and idle air "
+                                "passage.",
+                                "Check for vacuum leaks and the condition of plugs and coils."]))
+        if avg_rpm > 950:
+            out.append(Finding(CHECK, f"Idle speed high ({avg_rpm:.0f} rpm warm)",
+                               "Warm idle is normally about 650–850 rpm (higher with A/C on).",
+                               ["Vacuum leak or a dirty or sticking idle control; clean the "
+                                "throttle body."]))
+        elif avg_rpm < 600:
+            out.append(Finding(CHECK, f"Idle speed low ({avg_rpm:.0f} rpm)",
+                               "A low idle makes the engine shake more on its mounts.",
+                               ["Clean the throttle body and idle air passage.",
+                                "Check for extra load: alternator, A/C compressor."]))
+
+        timing = _vals(history, "TIMING_ADVANCE", idle_recent)
+        if len(timing) >= 15 and pstdev(timing) > 4 and sd_rpm < 35:
+            rough = True
+            out.append(Finding(CHECK, f"Ignition timing hunting (±{pstdev(timing):.1f}°)",
+                               "RPM looks steady but the ECU keeps moving the timing, which is "
+                               "how it smooths out a weak cylinder.",
+                               ["Check the misfire counts per cylinder (below) if available.",
+                                "Swap coils and plugs between cylinders to find a weak one."]))
+
+        load = _avg(history, "ENGINE_LOAD", idle_recent)
+        if load is not None and load > 40:
+            out.append(Finding(CHECK, f"High engine load at idle ({load:.0f}%)",
+                               "Warm idle load is usually 15–35%.",
+                               ["Turn off the A/C and lights and compare.",
+                                "If still high, check the alternator, a dragging brake, or a "
+                                "MAF reading too high."]))
+
+        maf = _avg(history, "MAF", idle_recent)
+        if maf is not None and t_idle is not None:
+            if maf < 1.5 and t_idle > 10:
+                out.append(Finding(CHECK, f"Air flow reading low ({maf:.1f} g/s at idle)",
+                                   "Together with lean trims, the MAF may be under-reading.",
+                                   ["Clean the MAF sensor; check for leaks after the sensor."]))
+            elif maf > 6:
+                out.append(Finding(CHECK, f"Air flow reading high ({maf:.1f} g/s at idle)",
+                                   "Typical warm idle is 2–4 g/s for a 1.6–2.0 L engine.",
+                                   ["Check for extra load, then the MAF sensor."]))
+
+    # --- O2 sensor ----------------------------------------------------------
+    o2 = _vals(history, "O2_B1S1", idle_recent if len(idle_recent) >= 20 else [])
+    if len(o2) >= 20:
+        if max(o2) < 0.3:
+            out.append(Finding(PROBLEM, "Upstream O2 sensor stuck lean (below 0.3 V)",
+                               "It should swing between about 0.1 and 0.9 V.",
+                               ["Check for an exhaust leak before the sensor.",
+                                "If fuel trims are normal, the sensor itself is likely failing."]))
+        elif min(o2) > 0.6:
+            out.append(Finding(PROBLEM, "Upstream O2 sensor stuck rich (above 0.6 V)",
+                               "It should swing between about 0.1 and 0.9 V.",
+                               ["Check for a leaking injector, or replace the sensor."]))
+
+    # --- Overall ------------------------------------------------------------
+    if warm and t_idle is not None and not trims_bad and not rough:
+        out.append(Finding(INFO, HEALTHY_TITLE,
+                           "Nothing in the engine data explains a vibration, so the cause is "
+                           "probably mechanical, which the ECU cannot see.",
+                           ["Compare the shake in Drive vs Neutral, and with the A/C on vs off: "
+                            "if it changes, the engine or transmission mounts are worn.",
+                            "Look for cracked rubber or a sagging engine; have someone rev the "
+                            "engine lightly while you watch it rock.",
+                            "Check nothing touches the body after the radiator job: radiator "
+                            "supports, fan shroud, A/C lines, exhaust hangers."]))
+    return out
+
+
+def _misfire_findings(misfires):
+    total = sum(misfires.values())
+    if total == 0:
+        return [Finding(OK, "No misfires counted on any cylinder",
+                        "Read from the ECU's misfire monitor for the current/last drive.")]
+    worst = max(misfires, key=misfires.get)
+    counts = ", ".join(f"cyl {c}: {n}" for c, n in sorted(misfires.items()))
+    if total < 3:
+        return [Finding(INFO, f"A few isolated misfires ({counts})",
+                        "One or two misfires per drive is normal noise.")]
+    others = (total - misfires[worst]) / max(1, len(misfires) - 1)
+    if misfires[worst] >= max(3, 2 * others):
+        return [Finding(PROBLEM, f"Cylinder {worst} is misfiring ({counts})",
+                        "One cylinder has far more misfires than the others; "
+                        "below the threshold for a code, this is a typical gentle shake.",
+                        [f"Swap the cylinder {worst} coil with another cylinder, clear the "
+                         "counts, and see if the misfires follow the coil.",
+                         "Then swap the spark plug the same way; if neither moves it, test "
+                         "the injector and compression on that cylinder."])]
+    return [Finding(CHECK, f"Misfires on several cylinders ({counts})",
+                    "Spread-out misfires point to a shared cause.",
+                    ["Check for vacuum leaks and fuel pressure; check fuel trims above."])]
+
+
+def _num(row, key):
+    return isinstance(row.get(key), (int, float))
+
+
+def diagnose(codes, history, misfires=None):
+    findings = code_findings(codes) + live_findings(history, misfires)
+    if any(f.level in (PROBLEM, CHECK) for f in findings):
+        # Something in the data can explain a shake, so don't point at the mounts yet
+        findings = [f for f in findings if f.title != HEALTHY_TITLE]
+    return sorted(findings, key=lambda f: ORDER[f.level])
+
+
+def report(codes, history, misfires=None):
+    lines = ["OBD Scanner report", "=" * 40, ""]
+    lines.append("Trouble codes:")
+    lines += [f"  {c} ({k}) {d}" for c, k, d in codes] or ["  none"]
+    lines.append("")
+    if history:
+        lines.append(f"Live data averages over the last {min(len(history), 60)} readings:")
+        recent = history[-60:]
+        for key in sorted({k for r in recent for k in r}):
+            v = _vals(history, key, recent)
+            if v:
+                lines.append(f"  {key}: avg {mean(v):.2f}  min {min(v):.2f}  max {max(v):.2f}")
+        lines.append("")
+    if misfires:
+        lines.append("Misfire counts: " + ", ".join(f"cyl {c}: {n}" for c, n in misfires.items()))
+        lines.append("")
+    lines.append("Findings:")
+    for f in diagnose(codes, history, misfires):
+        lines.append(f"[{f.level.upper()}] {f.title}")
+        lines.append(f"    {f.why}")
+        lines += [f"    - {t}" for t in f.tips]
+    return "\n".join(lines)
