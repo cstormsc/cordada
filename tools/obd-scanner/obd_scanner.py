@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""OBD Scanner: read and clear trouble codes, watch live engine data and get
-repair tips, through an ELM327 Bluetooth/USB adapter. Needs: pip3 install obd"""
+"""OBD Scanner: read and clear trouble codes, watch live engine data, check
+what could be causing a shake, and compare air-fuel ratio and performance with
+stock values, through an ELM327 adapter (Bluetooth, Bluetooth LE or USB).
+
+Needs: pip3 install obd bleak"""
 
 import csv
 import glob
+import json
 import math
 import queue
 import random
@@ -15,10 +19,13 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 
 import diagnosis
+import performance
 
 DEMO_PORT = "Demo (no car)"
 LOG_DIR = Path.home() / "Documents" / "OBD Scanner"
-HISTORY_LEN = 600  # about 10 minutes of readings
+SETTINGS = LOG_DIR / "settings.json"
+HISTORY_LEN = 600   # about 10 minutes of readings
+TEST_SECONDS = 30   # longest full-throttle recording
 
 PROTOCOLS = {
     "Auto-detect": None,
@@ -28,19 +35,31 @@ PROTOCOLS = {
     "CAN 29-bit 250k": "9",
 }
 
-# (python-OBD command name, label shown in the app)
-LIVE = [
+# What the app asks the car for (python-OBD names, plus WB_LAMBDA defined below)
+POLL = ["RPM", "SPEED", "SHORT_FUEL_TRIM_1", "LONG_FUEL_TRIM_1", "COOLANT_TEMP", "MAF",
+        "O2_B1S1", "O2_B1S2", "WB_LAMBDA", "COMMANDED_EQUIV_RATIO", "TIMING_ADVANCE",
+        "ENGINE_LOAD", "INTAKE_TEMP", "THROTTLE_POS", "BAROMETRIC_PRESSURE",
+        "CONTROL_MODULE_VOLTAGE", "FUEL_STATUS", "RUN_TIME"]
+# Smaller set polled during the full-throttle test, for more readings per second
+FAST_POLL = ["RPM", "MAF", "THROTTLE_POS", "TIMING_ADVANCE", "WB_LAMBDA",
+             "COMMANDED_EQUIV_RATIO", "INTAKE_TEMP"]
+
+# Rows in the live table: (key, label); AFR and AFR_TARGET are worked out from lambda
+LIVE_ROWS = [
     ("RPM", "Engine speed"),
+    ("AFR", "Air-fuel ratio (measured)"),
+    ("AFR_TARGET", "Air-fuel ratio (target)"),
     ("SHORT_FUEL_TRIM_1", "Short-term fuel trim"),
     ("LONG_FUEL_TRIM_1", "Long-term fuel trim"),
     ("COOLANT_TEMP", "Coolant temperature"),
     ("MAF", "Mass air flow"),
-    ("O2_B1S1", "O2 sensor (upstream)"),
-    ("O2_B1S2", "O2 sensor (downstream)"),
+    ("O2_B1S1", "O2 sensor (front)"),
+    ("O2_B1S2", "O2 sensor (rear)"),
     ("TIMING_ADVANCE", "Timing advance"),
     ("ENGINE_LOAD", "Engine load"),
-    ("INTAKE_TEMP", "Intake air temperature"),
     ("THROTTLE_POS", "Throttle position"),
+    ("INTAKE_TEMP", "Intake air temperature"),
+    ("SPEED", "Vehicle speed"),
     ("CONTROL_MODULE_VOLTAGE", "Battery / charging voltage"),
     ("FUEL_STATUS", "Fuel system"),
     ("RUN_TIME", "Time since start"),
@@ -49,17 +68,18 @@ TRIMS = {"SHORT_FUEL_TRIM_1", "LONG_FUEL_TRIM_1"}
 TRIM_LIMIT = 10.0  # percent; beyond this the row is highlighted
 CYLINDERS = 4
 
-LEVEL_STYLE = {  # icon, colour
-    diagnosis.PROBLEM: ("●", "#c0392b"),
-    diagnosis.CHECK: ("●", "#d68910"),
-    diagnosis.INFO: ("●", "#2471a3"),
-    diagnosis.OK: ("●", "#1e8449"),
-}
+RED, AMBER, BLUE, GREEN, GREY = "#c0392b", "#b9770e", "#2471a3", "#1e8449", "#777777"
+LEVEL_COLOUR = {diagnosis.PROBLEM: RED, diagnosis.CHECK: AMBER,
+                diagnosis.INFO: BLUE, diagnosis.OK: GREEN}
+STATUS_COLOUR = {diagnosis.SUSPECT: RED, diagnosis.UNLIKELY: GREEN,
+                 diagnosis.RULED_OUT: GREEN, diagnosis.UNTESTED: GREY,
+                 diagnosis.MANUAL: BLUE}
+VERDICT = {performance.GOOD: ("Like stock", GREEN), performance.WARN: ("Check", AMBER),
+           performance.BAD: ("Out of range", RED), performance.NONE: ("–", GREY)}
 
 
-def list_ports():
-    ports = [p for p in sorted(glob.glob("/dev/cu.*")) if "Bluetooth-Incoming" not in p]
-    return ports + [DEMO_PORT]
+def serial_ports():
+    return [p for p in sorted(glob.glob("/dev/cu.*")) if "Bluetooth-Incoming" not in p]
 
 
 def short_fuel_status(value):
@@ -71,19 +91,56 @@ def short_fuel_status(value):
     if "temperature" in s:
         return "Open loop (cold)"
     if "load" in s:
-        return "Open loop (load/decel)"
+        return "Open loop (full load/decel)"
     if "failure" in s:
         return "Open loop (fault)"
     return s or "–"
 
 
+def format_value(name, num, unit=""):
+    if name == "RUN_TIME":
+        return f"{int(num) // 60}:{int(num) % 60:02d}"
+    if name == "RPM":
+        return f"{num:.0f} rpm"
+    if name.startswith("O2_") or name == "CONTROL_MODULE_VOLTAGE":
+        return f"{num:.2f} V"
+    if name in ("WB_LAMBDA", "COMMANDED_EQUIV_RATIO"):
+        return f"λ {num:.3f}"
+    return f"{num:.1f} {unit}".strip()
+
+
+def display_rows(data):
+    """data: {name: number or str}. Returns {row key: text} for the live table."""
+    out = {}
+    units = {"SHORT_FUEL_TRIM_1": "%", "LONG_FUEL_TRIM_1": "%", "COOLANT_TEMP": "°C",
+             "MAF": "g/s", "TIMING_ADVANCE": "°", "ENGINE_LOAD": "%", "INTAKE_TEMP": "°C",
+             "THROTTLE_POS": "%", "SPEED": "km/h"}
+    for key, value in data.items():
+        if key == "FUEL_STATUS":
+            out[key] = short_fuel_status(value)
+        elif isinstance(value, (int, float)):
+            out[key] = format_value(key, value, units.get(key, ""))
+    for src, dst in (("WB_LAMBDA", "AFR"), ("COMMANDED_EQUIV_RATIO", "AFR_TARGET")):
+        lam = data.get(src)
+        if isinstance(lam, (int, float)) and lam > 0:
+            out[dst] = f"{performance.STOICH * lam:.1f} : 1  (λ {lam:.2f})"
+    return out
+
+
 class RealCar:
     def __init__(self, port, protocol):
         import obd
+        from obd import OBDCommand
+        from obd.protocols import ECU
+
+        if port.startswith("ble://"):
+            import obdble  # noqa: F401  (registers the ble:// handler)
 
         obd.logger.setLevel("ERROR")
         self.obd = obd
-        self.c = obd.OBD(port, protocol=protocol, fast=False)
+        # BLE ignores baud rate; giving one skips python-OBD's slow baud-rate search
+        baud = 38400 if port.startswith("ble://") else None
+        self.c = obd.OBD(port, protocol=protocol, baudrate=baud, fast=False, timeout=1)
         if not self.c.is_connected():
             status = self.c.status()
             self.c.close()
@@ -92,7 +149,20 @@ class RealCar:
             raise RuntimeError("Adapter found, but the car did not answer. "
                                "Turn the ignition on, or try another protocol.")
         self.name = f"{port} · {self.c.protocol_name()}"
-        self.cmds = [(n, obd.commands[n]) for n, _ in LIVE if self.c.supports(obd.commands[n])]
+
+        self.cmds = {}
+        for name in POLL:
+            if name != "WB_LAMBDA" and self.c.supports(obd.commands[name]):
+                self.cmds[name] = obd.commands[name]
+        # Wideband (air-fuel) sensor: python-OBD only decodes its voltage or current,
+        # so read the lambda bytes ourselves from the same PID.
+        for pid in ("O2_S1_WR_CURRENT", "O2_S1_WR_VOLTAGE"):
+            if self.c.supports(obd.commands[pid]):
+                self.cmds["WB_LAMBDA"] = OBDCommand(
+                    "WB_LAMBDA", "Wideband lambda B1S1", obd.commands[pid].command, 6,
+                    lambda m: (m[0].data[2] * 256 + m[0].data[3]) * 2 / 65536,
+                    ECU.ENGINE, True)
+                break
 
     def codes(self):
         out = []
@@ -121,42 +191,39 @@ class RealCar:
     def clear(self):
         self.c.query(self.obd.commands.CLEAR_DTC, force=True)
 
-    def live(self):
+    def live(self, names=POLL):
         data = {}
-        for name, cmd in self.cmds:
-            v = self.c.query(cmd).value
+        for name in names:
+            cmd = self.cmds.get(name)
+            if cmd is None:
+                continue
+            v = self.c.query(cmd, force=(name == "WB_LAMBDA")).value
             if v is None:
                 continue
             if name == "FUEL_STATUS":
-                data[name] = short_fuel_status(v), (v[0] if isinstance(v, tuple) else str(v))
+                data[name] = v[0] if isinstance(v, tuple) else str(v)
             elif hasattr(v, "magnitude"):
-                num = float(v.magnitude)
-                data[name] = (format_value(name, num, f"{v.units:~}"), num)
-            else:
-                data[name] = (str(v), None)
+                data[name] = float(v.magnitude)
+            elif isinstance(v, (int, float)):
+                data[name] = float(v)
         return data
+
+    def start_pull(self):
+        pass
 
     def close(self):
         self.c.close()
 
 
-def format_value(name, num, unit):
-    if name == "RUN_TIME":
-        return f"{int(num) // 60}:{int(num) % 60:02d}"
-    if name == "RPM":
-        return f"{num:.0f} rpm"
-    if name.startswith("O2_") or name == "CONTROL_MODULE_VOLTAGE":
-        return f"{num:.2f} V"
-    return f"{num:.1f} {unit}".strip()
-
-
 class DemoCar:
-    """Simulates a warm engine with a small vacuum leak and a weak cylinder 2.
-    It idles for 40 s, then holds 2500 rpm for 20 s, and repeats."""
+    """Simulates a warm 1.6 with a small vacuum leak and a weak cylinder 2.
+    It idles for 40 s, then holds 2500 rpm for 20 s, and repeats. During the
+    full-throttle test it simulates a pull from 2500 to 6200 rpm."""
     name = "Demo data"
 
     def __init__(self):
         self.t0 = time.time()
+        self.pull_t0 = None
         self._codes = [("P0171", "Stored", "System Too Lean (Bank 1)"),
                        ("P0302", "Pending", "Cylinder 2 Misfire Detected")]
 
@@ -166,28 +233,48 @@ class DemoCar:
     def clear(self):
         self._codes = []
 
-    def live(self):
+    def start_pull(self):
+        self.pull_t0 = time.time()
+
+    def live(self, names=POLL):
+        time.sleep(0.15 if names is FAST_POLL else 0.6)
         g = random.gauss
+        if self.pull_t0 is not None:
+            tp = time.time() - self.pull_t0
+            if tp < 12:
+                return self._pull(tp)
+            self.pull_t0 = None
         t = time.time() - self.t0
         revving = (t % 60) > 40
-        rpm = g(2500, 30) if revving else g(735, 12)
-        trim_s = g(-2, 1.5) if revving else g(6, 1.5)
         o2 = 0.45 + 0.4 * math.sin(t * 2.3) + g(0, 0.03)
+        trim_s = g(-2, 1.5) if revving else g(6, 1.5)
         vals = {
-            "RPM": rpm, "SHORT_FUEL_TRIM_1": trim_s, "LONG_FUEL_TRIM_1": g(6, 0.2),
+            "RPM": g(2500, 30) if revving else g(735, 12), "SPEED": 0.0,
+            "SHORT_FUEL_TRIM_1": trim_s, "LONG_FUEL_TRIM_1": g(6, 0.2),
             "COOLANT_TEMP": g(90, 0.3), "MAF": g(9.5, 0.3) if revving else g(2.6, 0.1),
             "O2_B1S1": max(0.05, min(0.9, o2)), "O2_B1S2": g(0.65, 0.02),
+            "WB_LAMBDA": g(1.0, 0.01), "COMMANDED_EQUIV_RATIO": 1.0,
             "TIMING_ADVANCE": g(28, 1) if revving else g(8, 4.5),
             "ENGINE_LOAD": g(22, 1) if revving else g(25, 1), "INTAKE_TEMP": g(31, 0.2),
             "THROTTLE_POS": g(18, 0.3) if revving else g(13, 0.1),
-            "CONTROL_MODULE_VOLTAGE": g(14.1, 0.05), "RUN_TIME": 900 + t,
+            "BAROMETRIC_PRESSURE": 101.0, "CONTROL_MODULE_VOLTAGE": g(14.1, 0.05),
+            "RUN_TIME": 900 + t,
+            "FUEL_STATUS": "Closed loop, using oxygen sensor feedback to determine fuel mix",
         }
-        units = {"SHORT_FUEL_TRIM_1": "%", "LONG_FUEL_TRIM_1": "%", "COOLANT_TEMP": "°C",
-                 "MAF": "g/s", "TIMING_ADVANCE": "°", "ENGINE_LOAD": "%",
-                 "INTAKE_TEMP": "°C", "THROTTLE_POS": "%"}
-        data = {k: (format_value(k, v, units.get(k, "")), v) for k, v in vals.items()}
-        data["FUEL_STATUS"] = ("Closed loop", "Closed loop, using oxygen sensor feedback")
-        return data
+        return {k: v for k, v in vals.items() if k in names}
+
+    def _pull(self, tp):
+        g = random.gauss
+        if tp < 1 or tp > 10:
+            return {"RPM": g(2400, 20), "MAF": 9.0, "THROTTLE_POS": 15.0,
+                    "TIMING_ADVANCE": 25.0, "WB_LAMBDA": 1.0, "COMMANDED_EQUIV_RATIO": 1.0,
+                    "INTAKE_TEMP": 32.0}
+        rpm = 2500 + (tp - 1) * 410
+        ve = 0.88 - 0.00000002 * (rpm - 4500) ** 2
+        maf = 1.586 * 1.16 * rpm / 120 * ve
+        return {"RPM": rpm, "MAF": maf + g(0, 1), "THROTTLE_POS": 84.0,
+                "TIMING_ADVANCE": 16 + rpm / 400 + g(0, 0.5), "WB_LAMBDA": g(0.87, 0.01),
+                "COMMANDED_EQUIV_RATIO": 0.86, "INTAKE_TEMP": 32.0}
 
     def close(self):
         pass
@@ -197,8 +284,8 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("OBD Scanner")
-        self.geometry("1040x760")
-        self.minsize(860, 620)
+        self.geometry("1120x860")
+        self.minsize(900, 700)
 
         self.car = None
         self.live_on = False
@@ -207,18 +294,16 @@ class App(tk.Tk):
         self.codes_data = []
         self.misfires = None
         self.history = []
+        self.pull = None          # readings during the full-throttle test, or None
+        self.pull_result = []
         self.last_diag = 0.0
+        self.ports = {}           # label in the dropdown -> URL or device path
         self.jobs = queue.Queue()
         self.results = queue.Queue()
 
         self._build()
         self._set_connected(False)
-        self._render_findings([diagnosis.Finding(
-            diagnosis.INFO, "Not connected",
-            "Plug the adapter in, turn the ignition on, pick the adapter above and press "
-            "Connect. Choose “Demo (no car)” to try the app without the car.",
-            ["For the most useful check: warm the engine fully, let it idle 2 minutes, "
-             "hold 2500 rpm for 30 seconds, then idle again."])])
+        self._refresh_panels()
         threading.Thread(target=self._worker, daemon=True).start()
         self.after(100, self._drain)
         self.protocol("WM_DELETE_WINDOW", self._quit)
@@ -228,16 +313,17 @@ class App(tk.Tk):
         top = ttk.Frame(self, padding=10)
         top.pack(fill="x")
         ttk.Label(top, text="Adapter").pack(side="left")
-        self.port = ttk.Combobox(top, state="readonly", width=28)
+        self.port = ttk.Combobox(top, state="readonly", width=32)
         self.port.pack(side="left", padx=(6, 2))
         ttk.Button(top, text="↻", width=3, command=self._refresh_ports).pack(side="left")
-        self.proto = ttk.Combobox(top, state="readonly", width=22, values=list(PROTOCOLS))
+        self.scan_btn = ttk.Button(top, text="Find Bluetooth LE", command=self._scan_ble)
+        self.scan_btn.pack(side="left", padx=(4, 0))
+        self.proto = ttk.Combobox(top, state="readonly", width=21, values=list(PROTOCOLS))
         self.proto.current(1)
         self.proto.pack(side="left", padx=10)
         self.connect_btn = ttk.Button(top, text="Connect", command=self._toggle_connect)
         self.connect_btn.pack(side="left")
-        self.report_btn = ttk.Button(top, text="Save report", command=self._save_report)
-        self.report_btn.pack(side="right")
+        ttk.Button(top, text="Save report", command=self._save_report).pack(side="right")
         self._refresh_ports()
 
         panes = ttk.PanedWindow(self, orient="vertical")
@@ -247,12 +333,12 @@ class App(tk.Tk):
         upper.columnconfigure(0, weight=3)
         upper.columnconfigure(1, weight=2)
         upper.rowconfigure(0, weight=1)
-        panes.add(upper, weight=1)
+        panes.add(upper, weight=2)
 
         left = ttk.LabelFrame(upper, text="Trouble codes", padding=8)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         self.codes = ttk.Treeview(left, columns=("code", "kind", "desc"), show="headings",
-                                  height=6)
+                                  height=5)
         for col, text, width in (("code", "Code", 70), ("kind", "Type", 70),
                                  ("desc", "Description", 260)):
             self.codes.heading(col, text=text)
@@ -269,14 +355,14 @@ class App(tk.Tk):
 
         right = ttk.LabelFrame(upper, text="Live data", padding=8)
         right.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
-        self.live = ttk.Treeview(right, columns=("name", "value"), show="headings", height=14)
+        self.live = ttk.Treeview(right, columns=("name", "value"), show="headings", height=12)
         self.live.heading("name", text="Reading")
         self.live.heading("value", text="Value")
         self.live.column("name", width=180)
-        self.live.column("value", width=140, anchor="e")
-        self.live.tag_configure("warn", foreground="#c0392b")
-        for name, label in LIVE:
-            self.live.insert("", "end", iid=name, values=(label, "–"))
+        self.live.column("value", width=160, anchor="e")
+        self.live.tag_configure("warn", foreground=RED)
+        for key, label in LIVE_ROWS:
+            self.live.insert("", "end", iid=key, values=(label, "–"))
         self.live.pack(fill="both", expand=True)
         opts = ttk.Frame(right)
         opts.pack(fill="x", pady=(8, 0))
@@ -289,12 +375,47 @@ class App(tk.Tk):
                                        command=self._toggle_log)
         self.log_chk.pack(side="left", padx=10)
 
-        lower = ttk.LabelFrame(panes, text="Diagnosis and repair tips", padding=8)
-        panes.add(lower, weight=1)
-        self.tips = tk.Text(lower, wrap="word", height=12, relief="flat", padx=8, pady=6,
+        tabs = self.tabs = ttk.Notebook(panes)
+        panes.add(tabs, weight=3)
+        tabs.add(self._build_shake(tabs), text="Shake check")
+        tabs.add(self._build_tips(tabs), text="Diagnosis and tips")
+        tabs.add(self._build_perf(tabs), text="Performance vs stock")
+
+        self.status = tk.StringVar(value="Not connected")
+        ttk.Label(self, textvariable=self.status, padding=10, anchor="w").pack(fill="x")
+
+    def _build_shake(self, parent):
+        f = ttk.Frame(parent, padding=8)
+        ttk.Label(f, wraplength=1000, justify="left", text=(
+            "What the engine computer can rule out. For the most complete check: warm the "
+            "engine fully, idle 2 minutes, hold 2500 rpm for 30 seconds, then idle again."
+        )).pack(fill="x", pady=(0, 6))
+        self.shake = ttk.Treeview(f, columns=("cause", "status", "evidence"), show="headings")
+        for col, text, width in (("cause", "Possible cause", 400), ("status", "Status", 110),
+                                 ("evidence", "What the data shows", 520)):
+            self.shake.heading(col, text=text, anchor="w")
+            self.shake.column(col, width=width, stretch=(col == "evidence"))
+        for status, colour in STATUS_COLOUR.items():
+            self.shake.tag_configure(status, foreground=colour)
+        self.shake.bind("<<TreeviewSelect>>", self._show_shake_detail)
+        self.shake.pack(fill="both", expand=True)
+        self.shake_detail = ttk.Label(f, wraplength=1000, justify="left", foreground="#444444",
+                                      text="Select a row to see the full details.")
+        self.shake_detail.pack(fill="x", pady=(6, 0))
+        return f
+
+    def _show_shake_detail(self, _e=None):
+        sel = self.shake.selection()
+        if sel:
+            cause, status, evidence = self.shake.item(sel[0], "values")
+            self.shake_detail.config(text=f"{cause}: {status}. {evidence}")
+
+    def _build_tips(self, parent):
+        f = ttk.Frame(parent, padding=8)
+        self.tips = tk.Text(f, wrap="word", height=12, relief="flat", padx=8, pady=6,
                             background="#fbfbfb", foreground="#1c1c1c",
                             highlightthickness=0, cursor="arrow")
-        sb = ttk.Scrollbar(lower, command=self.tips.yview)
+        sb = ttk.Scrollbar(f, command=self.tips.yview)
         self.tips.configure(yscrollcommand=sb.set)
         sb.pack(side="right", fill="y")
         self.tips.pack(fill="both", expand=True)
@@ -302,54 +423,160 @@ class App(tk.Tk):
         self.tips.tag_configure("title", font=(base[0], base[1], "bold"), spacing1=8)
         self.tips.tag_configure("why", font=base, foreground="#555555", lmargin1=22, lmargin2=22)
         self.tips.tag_configure("tip", font=base, lmargin1=22, lmargin2=36, spacing1=2)
-        for level, (_, colour) in LEVEL_STYLE.items():
+        for level, colour in LEVEL_COLOUR.items():
             self.tips.tag_configure(level, foreground=colour, font=(base[0], base[1] + 2))
-        self.tips.tag_configure("note", font=(base[0], base[1] - 2), foreground="#777777",
+        self.tips.tag_configure("note", font=(base[0], base[1] - 2), foreground=GREY,
                                 spacing1=12)
         self.tips.configure(state="disabled")
+        return f
 
-        self.status = tk.StringVar(value="Not connected")
-        ttk.Label(self, textvariable=self.status, padding=10, anchor="w").pack(fill="x")
+    def _build_perf(self, parent):
+        f = ttk.Frame(parent, padding=8)
+        bar = ttk.Frame(f)
+        bar.pack(fill="x", pady=(0, 6))
+        ttk.Label(bar, text="Engine").pack(side="left")
+        self.engine = ttk.Combobox(bar, state="readonly", width=24,
+                                   values=list(performance.ENGINES))
+        self.engine.set(self._load_settings().get("engine", list(performance.ENGINES)[0]))
+        self.engine.bind("<<ComboboxSelected>>", lambda _e: (self._save_settings(),
+                                                              self._refresh_panels(True)))
+        self.engine.pack(side="left", padx=6)
+        self.pull_btn = ttk.Button(bar, text="Start full-throttle test",
+                                   command=self._toggle_pull)
+        self.pull_btn.pack(side="left", padx=10)
+        ttk.Label(f, foreground=GREY, wraplength=1000, justify="left", text=(
+            "Full-throttle test: only on a safe, closed or legal stretch of road, with a "
+            "passenger operating the laptop. Warm engine, 3rd gear, floor it from about "
+            "2000 rpm to about 6000 rpm, then lift off; the test stops by itself."
+        )).pack(fill="x", pady=(0, 6))
 
-    def _refresh_ports(self):
-        ports = list_ports()
-        self.port["values"] = ports
-        if self.port.get() not in ports:
-            self.port.current(0)
+        self.perf = ttk.Treeview(f, columns=("yours", "stock", "verdict"), show="tree headings")
+        self.perf.heading("#0", text="Measurement", anchor="w")
+        self.perf.column("#0", width=360)
+        for col, text, width in (("yours", "Your car", 260), ("stock", "Stock / typical", 170),
+                                 ("verdict", "Verdict", 110)):
+            self.perf.heading(col, text=text, anchor="w")
+            self.perf.column(col, width=width)
+        for _, (label, colour) in VERDICT.items():
+            self.perf.tag_configure(label, foreground=colour)
+        self.perf.tag_configure("section", font=("Helvetica", 13, "bold"))
+        self.perf.bind("<<TreeviewSelect>>", self._show_perf_note)
+        self.perf.pack(fill="both", expand=True)
+        self.perf_note = ttk.Label(f, wraplength=1000, justify="left", foreground="#444444",
+                                   text="Select a row to see what it means.")
+        self.perf_note.pack(fill="x", pady=(6, 0))
+        self.perf_notes = {}
+        return f
+
+    def _load_settings(self):
+        try:
+            return json.loads(SETTINGS.read_text())
+        except Exception:
+            return {}
+
+    def _save_settings(self):
+        try:
+            LOG_DIR.mkdir(parents=True, exist_ok=True)
+            SETTINGS.write_text(json.dumps({"engine": self.engine.get()}))
+        except Exception:
+            pass
+
+    def _refresh_ports(self, ble=None):
+        if ble is not None:
+            self.ports = {k: v for k, v in self.ports.items() if not v.startswith("ble://")}
+            for name, addr in ble:
+                self.ports[f"BLE: {name}"] = f"ble://{addr}"
+        self.ports = {k: v for k, v in self.ports.items() if v.startswith("ble://")}
+        self.ports.update({p: p for p in serial_ports()})
+        self.ports[DEMO_PORT] = DEMO_PORT
+        labels = list(self.ports)
+        self.port["values"] = labels
+        if self.port.get() not in labels:
+            self.port.set(labels[0])
 
     def _set_connected(self, on):
         state = "normal" if on else "disabled"
-        for w in (self.read_btn, self.clear_btn, self.live_chk, self.log_chk):
+        for w in (self.read_btn, self.clear_btn, self.live_chk, self.log_chk, self.pull_btn):
             w.config(state=state)
         self.connect_btn.config(text="Disconnect" if on else "Connect", state="normal")
+        self.scan_btn.config(state="disabled" if on else "normal")
         self.port.config(state="disabled" if on else "readonly")
         self.proto.config(state="disabled" if on else "readonly")
 
-    # ---------- findings ----------
+    # ---------- panels ----------
+    def _refresh_panels(self, force=False):
+        if not force and time.time() - self.last_diag < 2:
+            return
+        self.last_diag = time.time()
+        if self.car is None and not self.history:
+            findings = [diagnosis.Finding(
+                diagnosis.INFO, "Not connected",
+                "Plug the adapter in, turn the ignition on, pick the adapter above and press "
+                "Connect. Bluetooth LE adapters appear after “Find Bluetooth LE”. Choose "
+                "“Demo (no car)” to try the app without the car.")]
+        else:
+            findings = diagnosis.diagnose(self.codes_data, self.history, self.misfires)
+        self._render_findings(findings)
+        self._render_shake(diagnosis.shake_checklist(self.codes_data, self.history,
+                                                     self.misfires))
+        self._render_perf()
+
     def _render_findings(self, findings):
         y = self.tips.yview()[0]
         self.tips.configure(state="normal")
         self.tips.delete("1.0", "end")
         for f in findings:
-            icon, _ = LEVEL_STYLE[f.level]
-            self.tips.insert("end", icon + " ", f.level)
+            self.tips.insert("end", "● ", f.level)
             self.tips.insert("end", f.title + "\n", "title")
             if f.why:
                 self.tips.insert("end", f.why + "\n", "why")
             for t in f.tips:
                 self.tips.insert("end", "– " + t + "\n", "tip")
         self.tips.insert("end", "Tips are guidance based on typical values, not a definitive "
-                                "diagnosis. Generic OBD data can't see ABS, airbag or other "
+                                "diagnosis. Generic OBD-II data can't see ABS, airbag or other "
                                 "Suzuki-specific modules, or mechanical parts like mounts.",
                          "note")
         self.tips.configure(state="disabled")
         self.tips.yview_moveto(y)
 
-    def _update_findings(self, force=False):
-        if not force and time.time() - self.last_diag < 2:
-            return
-        self.last_diag = time.time()
-        self._render_findings(diagnosis.diagnose(self.codes_data, self.history, self.misfires))
+    def _render_shake(self, causes):
+        sel = self.shake.selection()
+        sel = self.shake.index(sel[0]) if sel else None
+        self.shake.delete(*self.shake.get_children())
+        for c in causes:
+            self.shake.insert("", "end", values=(c.name, c.status, c.evidence), tags=(c.status,))
+        rows = self.shake.get_children()
+        if sel is not None and sel < len(rows):
+            self.shake.selection_set(rows[sel])
+
+    def _render_perf(self):
+        sel = self.perf.selection()
+        self.perf.delete(*self.perf.get_children())
+        self.perf_notes = {}
+        engine = self.engine.get()
+        sections = [("everyday", "Idle and everyday driving",
+                     performance.everyday_metrics(self.history, engine))]
+        if self.pull is not None:
+            sections.append(("pull", "Full-throttle test", [performance.Metric(
+                "Recording…", f"{len(self.pull)} readings", "", performance.NONE)]))
+        elif self.pull_result:
+            sections.append(("pull", "Full-throttle test",
+                             performance.full_throttle_metrics(self.pull_result, engine)))
+        for sid, title, metrics in sections:
+            self.perf.insert("", "end", iid=sid, text=title, open=True, tags=("section",))
+            for i, m in enumerate(metrics):
+                label, _ = VERDICT[m.verdict]
+                iid = f"{sid}-{i}"
+                self.perf.insert(sid, "end", iid=iid, text=m.name,
+                                 values=(m.yours, m.stock, label), tags=(label,))
+                self.perf_notes[iid] = m.note
+        if sel and self.perf.exists(sel[0]):
+            self.perf.selection_set(sel[0])
+
+    def _show_perf_note(self, _e=None):
+        sel = self.perf.selection()
+        note = self.perf_notes.get(sel[0], "") if sel else ""
+        self.perf_note.config(text=note or "Select a row to see what it means.")
 
     # ---------- background worker ----------
     # All adapter traffic happens on this one thread; the UI only reads results.
@@ -359,12 +586,13 @@ class App(tk.Tk):
     def _worker(self):
         while True:
             try:
-                fn, done = self.jobs.get(timeout=0.3)
+                fn, done = self.jobs.get(timeout=0.1)
             except queue.Empty:
                 car = self.car
                 if not (self.live_on and car):
                     continue
-                fn, done = car.live, self._show_live
+                names = FAST_POLL if self.pull is not None else POLL
+                fn, done = (lambda: car.live(names)), self._show_live
             try:
                 self.results.put((done, fn(), None))
             except Exception as e:  # shown to the user by _drain
@@ -380,10 +608,11 @@ class App(tk.Tk):
                     done(value)
         except queue.Empty:
             pass
-        self.after(100, self._drain)
+        self.after(50, self._drain)
 
     def _error(self, err):
         self.status.set(f"Error: {err}")
+        self.scan_btn.config(text="Find Bluetooth LE")
         if self.car is None:
             self._set_connected(False)
         elif self.live_on:  # stop polling so the same error does not repeat
@@ -391,8 +620,33 @@ class App(tk.Tk):
             self._toggle_live()
 
     # ---------- actions ----------
+    def _scan_ble(self):
+        self.scan_btn.config(state="disabled", text="Searching…")
+        self.status.set("Searching for Bluetooth LE devices for 6 seconds…")
+
+        def scan():
+            try:
+                import obdble
+            except ImportError as e:
+                raise RuntimeError("Bluetooth LE needs the 'bleak' package: "
+                                   "pip3 install bleak") from e
+            return obdble.scan()
+        self._run(scan, self._scanned)
+
+    def _scanned(self, found):
+        self.scan_btn.config(state="normal", text="Find Bluetooth LE")
+        self._refresh_ports(ble=found)
+        if found:
+            self.port.set(f"BLE: {found[0][0]}")
+            self.status.set(f"Found {len(found)} Bluetooth LE device(s). The likeliest "
+                            "adapter is selected; press Connect.")
+        else:
+            self.status.set("No Bluetooth LE devices found. Is the adapter plugged in, with "
+                            "the ignition on, and Bluetooth allowed for this app?")
+
     def _toggle_connect(self):
         if self.car:
+            self.pull = None
             self.live_var.set(False)
             self.log_var.set(False)
             self._toggle_live()
@@ -400,17 +654,19 @@ class App(tk.Tk):
             car, self.car = self.car, None
             self._run(car.close, lambda _: None)
             self._set_connected(False)
+            self.pull_btn.config(text="Start full-throttle test")
             self.status.set("Not connected")
             return
-        port, protocol = self.port.get(), PROTOCOLS[self.proto.get()]
+        label, protocol = self.port.get(), PROTOCOLS[self.proto.get()]
+        port = self.ports.get(label, label)
         self.connect_btn.config(state="disabled")
-        self.status.set(f"Connecting to {port}… (can take 10–20 s)")
+        self.status.set(f"Connecting to {label}… (can take 10–30 s)")
         self._run(lambda: DemoCar() if port == DEMO_PORT else RealCar(port, protocol),
                   self._connected)
 
     def _connected(self, car):
         self.car = car
-        self.history = []
+        self.history, self.pull, self.pull_result = [], None, []
         self._set_connected(True)
         self.status.set(f"Connected: {car.name}")
         self._read_codes()
@@ -433,7 +689,7 @@ class App(tk.Tk):
             self.misfire_lbl.config(text="Misfire counts: " + "   ".join(
                 f"cyl {c}: {n}" for c, n in misfires.items()))
         self.status.set(f"{len(codes)} code(s) found" if codes else "No trouble codes")
-        self._update_findings(force=True)
+        self._refresh_panels(force=True)
 
     def _clear_codes(self):
         if not messagebox.askyesno(
@@ -448,21 +704,54 @@ class App(tk.Tk):
     def _toggle_live(self):
         self.live_on = self.live_var.get()
 
+    def _toggle_pull(self):
+        if self.pull is None:
+            self.pull, self.pull_result = [], []
+            self.pull_t0 = time.time()
+            self.live_var.set(True)
+            self._toggle_live()
+            self._run(self.car.start_pull, lambda _: None)
+            self.pull_btn.config(text="Stop test")
+            self.status.set("Recording the full-throttle test (fast readings, up to "
+                            f"{TEST_SECONDS} s). Floor it now; press Stop when done.")
+        else:
+            self.pull_result, self.pull = self.pull, None
+            self.pull_btn.config(text="Start full-throttle test")
+            self.status.set(f"Full-throttle test finished: {len(self.pull_result)} readings.")
+        self._refresh_panels(force=True)
+
     def _show_live(self, data):
         if not self.live_on:
             return
-        for name, _ in LIVE:
-            text, num = data.get(name, ("n/a", None))
-            warn = name in TRIMS and isinstance(num, float) and abs(num) > TRIM_LIMIT
-            self.live.set(name, "value", text)
-            self.live.item(name, tags=("warn",) if warn else ())
-        self.history.append({k: v[1] for k, v in data.items() if v[1] is not None})
+        if self.pull is not None:
+            self.pull.append(data)
+            tps = [r["THROTTLE_POS"] for r in self.pull if "THROTTLE_POS" in r]
+            released = (len(tps) > 6 and max(tps) >= 55
+                        and all(t < max(tps) - 30 for t in tps[-3:]))
+            if released or time.time() - self.pull_t0 > TEST_SECONDS:
+                self._toggle_pull()
+            else:
+                self._update_live_table(data)
+                self._refresh_panels()
+            return
+        self._update_live_table(data)
+        self.history.append(data)
         del self.history[:-HISTORY_LEN]
         if self.log_writer:
             self.log_writer.writerow([datetime.now().isoformat(timespec="seconds")]
-                                     + [data.get(n, ("", None))[0] for n, _ in LIVE])
+                                     + [data.get(n, "") for n in POLL])
             self.log_file.flush()
-        self._update_findings()
+        self._refresh_panels()
+
+    def _update_live_table(self, data):
+        shown = display_rows(data)
+        for key, _ in LIVE_ROWS:
+            if key not in shown and self.pull is not None:
+                continue  # not polled during the test; keep the last value
+            self.live.set(key, "value", shown.get(key, "n/a"))
+            num = data.get(key)
+            warn = key in TRIMS and isinstance(num, float) and abs(num) > TRIM_LIMIT
+            self.live.item(key, tags=("warn",) if warn else ())
 
     def _toggle_log(self):
         if self.log_var.get():
@@ -470,7 +759,7 @@ class App(tk.Tk):
             path = LOG_DIR / f"obd-{datetime.now():%Y%m%d-%H%M%S}.csv"
             self.log_file = open(path, "w", newline="")
             self.log_writer = csv.writer(self.log_file)
-            self.log_writer.writerow(["time"] + [n for n, _ in LIVE])
+            self.log_writer.writerow(["time"] + POLL)
             self.live_var.set(True)
             self._toggle_live()
             self.status.set(f"Recording to {path}")
@@ -479,9 +768,21 @@ class App(tk.Tk):
             self.log_file = self.log_writer = None
 
     def _save_report(self):
+        engine = self.engine.get()
+        lines = [diagnosis.report(self.codes_data, self.history, self.misfires), "",
+                 "Shake check:"]
+        for c in diagnosis.shake_checklist(self.codes_data, self.history, self.misfires):
+            lines.append(f"  [{c.status}] {c.name}: {c.evidence}")
+        lines += ["", f"Performance vs stock ({engine}):"]
+        metrics = performance.everyday_metrics(self.history, engine)
+        if self.pull_result:
+            metrics += performance.full_throttle_metrics(self.pull_result, engine)
+        for m in metrics:
+            lines.append(f"  {m.name}: {m.yours} (stock {m.stock}) "
+                         f"{VERDICT[m.verdict][0]}" + (f" | {m.note}" if m.note else ""))
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         path = LOG_DIR / f"report-{datetime.now():%Y%m%d-%H%M%S}.txt"
-        path.write_text(diagnosis.report(self.codes_data, self.history, self.misfires))
+        path.write_text("\n".join(lines) + "\n")
         self.status.set(f"Report saved to {path}")
 
     def _quit(self):

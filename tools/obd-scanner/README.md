@@ -1,17 +1,27 @@
 # OBD Scanner
 
-A small Mac app for a Bluetooth (or USB) ELM327 OBD-II adapter. Built for a
-2012 Suzuki SX4 (ISO 15765-4 CAN, 11-bit, 500 kbaud), but works on any
-OBD-II petrol car.
+A Mac app for ELM327 OBD-II adapters (classic Bluetooth, Bluetooth LE or USB).
+Built for a 2012 Suzuki SX4: it uses the standard OBD-II diagnostic connector
+(SAE J1962) and services (SAE J1979) over ISO 15765-4 CAN, 11-bit, 500 kbaud.
+It works with any OBD-II petrol car.
 
-- Reads stored and pending trouble codes, and clears them.
-- Reads per-cylinder misfire counts (Mode 06) when the car reports them.
-- Shows live data: rpm, fuel trims, coolant, air flow, O2 sensors, timing,
-  load, charging voltage, open/closed loop.
-- Turns codes and live data into findings with repair tips.
-- Records live data to CSV and saves a text report, in `~/Documents/OBD Scanner/`.
+- **Trouble codes:** reads stored and pending codes, and clears them.
+- **Misfire counts per cylinder** (Mode 06), when the car reports them.
+- **Live data:** rpm, air-fuel ratio (measured and target), fuel trims,
+  coolant, air flow, O2 sensors, timing, load, charging voltage and more.
+- **Shake check:** lists every cause of an engine vibration the computer can
+  test and marks each one *Suspect*, *Unlikely*, *Ruled out* or *Not tested
+  yet*. Things it can't see, like engine mounts, are marked *Check by hand*.
+- **Diagnosis and tips:** turns codes and live data into repair tips.
+- **Performance vs stock:** compares air-fuel ratio, fuel correction, idle,
+  timing, charging, catalytic converter and, with the full-throttle test,
+  estimated power, breathing (volumetric efficiency) and full-load mixture
+  with stock values for the 1.6 M16A or 2.0 J20A.
+- **Records** live data to CSV and saves a text report, in
+  `~/Documents/OBD Scanner/`.
 
-Tips are guidance from typical values, not a definitive diagnosis.
+Tips and power figures are estimates from typical values, not a definitive
+diagnosis or a dyno result.
 
 ## Install on the Mac
 
@@ -23,21 +33,25 @@ Tips are guidance from typical values, not a definitive diagnosis.
    ```
 
 3. Drag `dist/OBD Scanner.app` into Applications. The first time, right-click it
-   and choose **Open** (the app is not signed).
+   and choose **Open** (the app is not signed by Apple). Allow Bluetooth when asked.
 
-To run it without building, double-click `Run OBD Scanner.command`.
+To run it without building, double-click `Run OBD Scanner.command`
+(macOS will ask to allow Bluetooth for Terminal).
 
 ## Use
 
 1. Plug the adapter into the port under the dashboard, ignition on.
-2. Pair it in System Settings → Bluetooth (PIN usually `1234` or `0000`).
-3. Open the app, pick the adapter (for example `/dev/cu.OBDII`), keep the
-   protocol on **CAN 11-bit 500k (SX4)** and press **Connect**.
+2. **Classic Bluetooth adapter:** pair it in System Settings → Bluetooth
+   (PIN usually `1234` or `0000`); it then appears in the adapter list as
+   something like `/dev/cu.OBDII`.
+   **Bluetooth LE adapter** (often sold as "BLE", "4.0" or "for iPhone"): don't
+   pair it; press **Find Bluetooth LE** and it appears as `BLE: <name>`.
+3. Keep the protocol on **CAN 11-bit 500k (SX4)** and press **Connect**.
    If it fails, try **Auto-detect**.
-4. For a vibration check: warm the engine fully, idle 2 minutes, hold
-   2500 rpm for 30 seconds, then idle again. The tips update as data comes in.
+4. For the shake check: warm the engine fully, idle 2 minutes, hold 2500 rpm
+   for 30 seconds, then idle again.
+5. Pick your engine on the **Performance vs stock** tab. The full-throttle
+   test is optional; do it only somewhere safe and legal, with a passenger at
+   the laptop.
 
 Choose **Demo (no car)** to try the app without the car.
-
-If the adapter never appears in the list, it is probably Bluetooth LE only,
-which macOS doesn't expose as a serial port.

@@ -8,7 +8,18 @@ if ! python3 -c "import tkinter" 2>/dev/null; then
   exit 1
 fi
 python3 -m venv .venv
-.venv/bin/pip install --quiet --upgrade pip obd pyinstaller
-.venv/bin/pyinstaller --noconfirm --windowed --name "OBD Scanner" obd_scanner.py
+.venv/bin/pip install --quiet --upgrade pip obd bleak pyinstaller
+.venv/bin/pyinstaller --noconfirm --windowed --name "OBD Scanner" \
+  --osx-bundle-identifier local.obdscanner \
+  --hidden-import obdble.protocol_ble --collect-submodules bleak \
+  obd_scanner.py
+
+# macOS only lets an app use Bluetooth if it says why
+APP="dist/OBD Scanner.app"
+/usr/libexec/PlistBuddy -c "Add :NSBluetoothAlwaysUsageDescription string \
+OBD Scanner connects to your Bluetooth OBD-II adapter to read the car's engine data." \
+  "$APP/Contents/Info.plist" 2>/dev/null || true
+codesign --force --deep --sign - "$APP"   # re-sign after editing Info.plist
+
 echo
-echo "Done: $(pwd)/dist/OBD Scanner.app  (drag it into Applications)"
+echo "Done: $(pwd)/$APP  (drag it into Applications)"

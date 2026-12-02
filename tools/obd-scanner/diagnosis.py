@@ -411,3 +411,173 @@ def report(codes, history, misfires=None):
         lines.append(f"    {f.why}")
         lines += [f"    - {t}" for t in f.tips]
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Shake checklist: each cause of an engine vibration, and what the data says
+# ---------------------------------------------------------------------------
+SUSPECT, UNLIKELY, RULED_OUT, UNTESTED, MANUAL = (
+    "Suspect", "Unlikely", "Ruled out", "Not tested yet", "Check by hand")
+
+
+@dataclass
+class Cause:
+    name: str
+    status: str
+    evidence: str
+
+
+def _warm(rows):
+    return [r for r in rows if _num(r, "COOLANT_TEMP") and r["COOLANT_TEMP"] >= 80
+            and _num(r, "RPM")]
+
+
+def _trim(history, rows, need):
+    if len(rows) < need:
+        return None
+    s, l = _avg(history, "SHORT_FUEL_TRIM_1", rows), _avg(history, "LONG_FUEL_TRIM_1", rows)
+    return None if s is None or l is None else s + l
+
+
+def shake_checklist(codes, history, misfires=None):
+    warm = _warm(history)
+    idle = [r for r in warm if r["RPM"] < 1100][-60:]
+    cruise = [r for r in warm if 2200 <= r["RPM"] <= 3000][-30:]
+    t_idle, t_cruise = _trim(history, idle, 10), _trim(history, cruise, 8)
+    code_ids = {c for c, _, _ in codes}
+    out = []
+
+    # 1. Misfire / weak cylinder
+    mis_codes = sorted(c for c in code_ids if c.startswith("P030") or c[:4] in ("P020", "P035"))
+    rpm_sd = pstdev(_vals(history, "RPM", idle)) if len(idle) >= 15 else None
+    adv = _vals(history, "TIMING_ADVANCE", idle)
+    adv_sd = pstdev(adv) if len(adv) >= 15 else None
+    total = sum(misfires.values()) if misfires else 0
+    if mis_codes:
+        out.append(Cause("Misfire or weak cylinder", SUSPECT, "Codes: " + ", ".join(mis_codes)))
+    elif misfires and total >= 3:
+        worst = max(misfires, key=misfires.get)
+        out.append(Cause("Misfire or weak cylinder", SUSPECT,
+                         f"Misfire counts: {total} in total, most on cylinder {worst}"))
+    elif adv_sd is not None and adv_sd > 4:
+        out.append(Cause("Misfire or weak cylinder", SUSPECT,
+                         f"Timing keeps shifting at idle (±{adv_sd:.1f}°): the ECU is "
+                         "smoothing out a weak cylinder"))
+    elif misfires is not None:
+        out.append(Cause("Misfire or weak cylinder", RULED_OUT,
+                         f"Misfire counts near zero ({total}), no misfire codes"))
+    elif adv_sd is not None and rpm_sd is not None:
+        out.append(Cause("Misfire or weak cylinder", UNLIKELY,
+                         "No misfire codes and a steady idle (this car doesn't report "
+                         "misfire counts, so a very mild one can't be fully excluded)"))
+    else:
+        out.append(Cause("Misfire or weak cylinder", UNTESTED,
+                         "Needs a minute of warm idle" + ("" if misfires is not None else
+                                                          "; no misfire counts from this car")))
+
+    # 2. Vacuum / air leak
+    if t_idle is None:
+        out.append(Cause("Vacuum or air leak (intake, injector O-rings)", UNTESTED,
+                         "Needs a minute of warm idle"))
+    elif t_idle > 10 and (t_cruise is None or t_cruise < t_idle - 6):
+        out.append(Cause("Vacuum or air leak (intake, injector O-rings)", SUSPECT,
+                         f"Fuel trims +{t_idle:.0f}% at idle"
+                         + (f", {t_cruise:+.0f}% at 2500 rpm" if t_cruise is not None else "")))
+    elif t_idle <= 8:
+        out.append(Cause("Vacuum or air leak (intake, injector O-rings)", RULED_OUT,
+                         f"Fuel trims {t_idle:+.0f}% at idle (normal)"))
+    else:
+        out.append(Cause("Vacuum or air leak (intake, injector O-rings)", UNLIKELY,
+                         f"Fuel trims {t_idle:+.0f}% at idle, borderline"))
+
+    # 3. Fuel delivery
+    name = "Low fuel pressure (pump, filter, new fuel hose)"
+    if t_idle is None:
+        out.append(Cause(name, UNTESTED, "Needs a minute of warm idle"))
+    elif t_idle > 10 and t_cruise is not None and t_cruise > 10:
+        out.append(Cause(name, SUSPECT, f"Lean at idle (+{t_idle:.0f}%) and at 2500 rpm "
+                                        f"(+{t_cruise:.0f}%)"))
+    elif t_cruise is not None and t_cruise <= 8:
+        out.append(Cause(name, RULED_OUT, f"Trims normal at 2500 rpm ({t_cruise:+.0f}%), "
+                                          "so the fuel supply keeps up"))
+    elif t_idle <= 8:
+        out.append(Cause(name, UNLIKELY, "Trims normal at idle; hold 2500 rpm for 30 s to confirm"))
+    else:
+        out.append(Cause(name, UNTESTED, "Hold 2500 rpm for 30 s to tell this from a vacuum leak"))
+
+    # 4. Rich mixture / leaking injector
+    name = "Leaking injector or rich mixture"
+    if t_idle is None:
+        out.append(Cause(name, UNTESTED, "Needs a minute of warm idle"))
+    elif t_idle < -10:
+        out.append(Cause(name, SUSPECT, f"Fuel trims {t_idle:.0f}% at idle (ECU removing fuel)"))
+    else:
+        out.append(Cause(name, RULED_OUT if t_idle >= -8 else UNLIKELY,
+                         f"Fuel trims {t_idle:+.0f}% at idle"))
+
+    # 5. Idle speed / throttle body
+    name = "Idle too low or uneven (dirty throttle body)"
+    idle_codes = sorted(code_ids & {"P0505", "P0506", "P0507"})
+    if idle_codes:
+        out.append(Cause(name, SUSPECT, "Codes: " + ", ".join(idle_codes)))
+    elif rpm_sd is None:
+        out.append(Cause(name, UNTESTED, "Needs a minute of warm idle"))
+    else:
+        avg_rpm = mean(_vals(history, "RPM", idle))
+        bad = avg_rpm < 620 or rpm_sd > 35
+        out.append(Cause(name, SUSPECT if bad else RULED_OUT,
+                         f"Idle {avg_rpm:.0f} rpm, varying ±{rpm_sd:.0f} rpm"
+                         + (" (normal 650–800, ±25)" if bad else "")))
+
+    # 6. Cooling system after the radiator job
+    name = "Cooling (air after radiator job, thermostat)"
+    cool = _vals(history, "COOLANT_TEMP", history[-60:])
+    run_time = _vals(history, "RUN_TIME", history[-5:])
+    if not cool:
+        out.append(Cause(name, UNTESTED, "No coolant temperature yet"))
+    elif max(cool) > 105:
+        out.append(Cause(name, SUSPECT, f"Coolant reached {max(cool):.0f} °C"))
+    elif mean(cool) < 75 and run_time and run_time[-1] > 600:
+        out.append(Cause(name, SUSPECT, f"Only {mean(cool):.0f} °C after "
+                                        f"{run_time[-1] / 60:.0f} min: thermostat stuck open"))
+    elif mean(cool) >= 80:
+        out.append(Cause(name, RULED_OUT, f"Coolant steady at {mean(cool):.0f} °C"))
+    else:
+        out.append(Cause(name, UNTESTED, f"Engine still warming up ({mean(cool):.0f} °C)"))
+
+    # 7. Charging system
+    name = "Alternator or battery (weak spark, heavy load)"
+    volts = _vals(history, "CONTROL_MODULE_VOLTAGE", [r for r in history[-30:]
+                                                       if _num(r, "RPM") and r["RPM"] > 400])
+    if not volts:
+        out.append(Cause(name, UNTESTED, "Needs the engine running"))
+    else:
+        v = mean(volts)
+        out.append(Cause(name, RULED_OUT if 13.2 <= v <= 15.0 else SUSPECT,
+                         f"Charging at {v:.1f} V (normal 13.5–14.7)"))
+
+    # 8. O2 sensor / fuel control
+    name = "O2 sensor or fuel control fault"
+    o2_codes = sorted(c for c in code_ids if c[:4] in ("P013", "P014", "P015", "P016"))
+    loop = [r.get("FUEL_STATUS") for r in history[-10:] if isinstance(r.get("FUEL_STATUS"), str)]
+    o2 = _vals(history, "O2_B1S1", idle)
+    wb = _vals(history, "WB_LAMBDA", idle)
+    if o2_codes:
+        out.append(Cause(name, SUSPECT, "Codes: " + ", ".join(o2_codes)))
+    elif loop and ("fault" in loop[-1].lower() or "failure" in loop[-1].lower()):
+        out.append(Cause(name, SUSPECT, f"ECU reports: {loop[-1]}"))
+    elif len(o2) >= 20 and (max(o2) < 0.3 or min(o2) > 0.6):
+        out.append(Cause(name, SUSPECT, "Front O2 sensor is stuck, not switching"))
+    elif len(o2) >= 20 or len(wb) >= 10:
+        out.append(Cause(name, RULED_OUT, "Sensor responding, fuel control in closed loop"
+                         if loop else "Sensor responding normally"))
+    else:
+        out.append(Cause(name, UNTESTED, "Needs a minute of warm idle"))
+
+    # 9-10. What the computer can't see
+    out.append(Cause("Engine or gearbox mounts", MANUAL,
+                     "Compare the shake in Drive vs Neutral and with A/C on vs off; if it "
+                     "changes, the mounts are the likely cause"))
+    out.append(Cause("Parts touching the body (after radiator job)", MANUAL,
+                     "Check radiator supports, fan shroud, A/C lines and exhaust hangers"))
+    return out
