@@ -17,6 +17,12 @@ It works with any OBD-II petrol car.
   timing, charging, catalytic converter and, with the full-throttle test,
   estimated power, breathing (volumetric efficiency) and full-load mixture
   with stock values for the 1.6 M16A or 2.0 J20A.
+- **Fuel economy:** right now and trip average, in L/100 km, km/L or mpg,
+  compared with the official rating, with reasons if it's worse. Worked out
+  from the air flow sensor (usually within 5–10%); calibrate after a fill-up.
+- **Ask Claude:** describe the symptoms and recent work; the app copies the
+  full report and raw readings to the clipboard and opens claude.ai so you
+  can paste it in for an analysis of all the data together.
 - **Records** live data to CSV and saves a text report, in
   `~/Documents/OBD Scanner/`.
 
@@ -37,6 +43,18 @@ diagnosis or a dyno result.
 
 To run it without building, double-click `Run OBD Scanner.command`
 (macOS will ask to allow Bluetooth for Terminal).
+
+## Update to a new version
+
+```bash
+cd ~/obd-scanner-src && git pull
+```
+
+```bash
+cd tools/obd-scanner && bash build_mac_app.sh
+```
+
+Then replace the copy in Applications with the new `dist/OBD Scanner.app`.
 
 ## Use
 

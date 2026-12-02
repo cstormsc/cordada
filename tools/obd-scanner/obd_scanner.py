@@ -9,16 +9,21 @@ import csv
 import glob
 import json
 import math
+import plistlib
 import queue
+import subprocess
 import random
+import sys
 import threading
 import time
+import webbrowser
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
 from tkinter import messagebox, ttk
 
 import diagnosis
+import economy
 import performance
 
 DEMO_PORT = "Demo (no car)"
@@ -39,7 +44,7 @@ PROTOCOLS = {
 POLL = ["RPM", "SPEED", "SHORT_FUEL_TRIM_1", "LONG_FUEL_TRIM_1", "COOLANT_TEMP", "MAF",
         "O2_B1S1", "O2_B1S2", "WB_LAMBDA", "COMMANDED_EQUIV_RATIO", "TIMING_ADVANCE",
         "ENGINE_LOAD", "INTAKE_TEMP", "THROTTLE_POS", "BAROMETRIC_PRESSURE",
-        "CONTROL_MODULE_VOLTAGE", "FUEL_STATUS", "RUN_TIME"]
+        "CONTROL_MODULE_VOLTAGE", "FUEL_STATUS", "RUN_TIME", "FUEL_RATE"]
 # Smaller set polled during the full-throttle test, for more readings per second
 FAST_POLL = ["RPM", "MAF", "THROTTLE_POS", "TIMING_ADVANCE", "WB_LAMBDA",
              "COMMANDED_EQUIV_RATIO", "INTAKE_TEMP"]
@@ -76,6 +81,18 @@ STATUS_COLOUR = {diagnosis.SUSPECT: RED, diagnosis.UNLIKELY: GREEN,
                  diagnosis.MANUAL: BLUE}
 VERDICT = {performance.GOOD: ("Like stock", GREEN), performance.WARN: ("Check", AMBER),
            performance.BAD: ("Out of range", RED), performance.NONE: ("–", GREY)}
+
+
+def bluetooth_allowed():
+    """A built .app must declare Bluetooth use in Info.plist, or macOS kills it on first use."""
+    if not getattr(sys, "frozen", False) or sys.platform != "darwin":
+        return True
+    plist = Path(sys.executable).resolve().parent.parent / "Info.plist"
+    try:
+        with open(plist, "rb") as f:
+            return "NSBluetoothAlwaysUsageDescription" in plistlib.load(f)
+    except Exception:
+        return True  # can't tell; don't block
 
 
 def serial_ports():
@@ -249,9 +266,10 @@ class DemoCar:
         o2 = 0.45 + 0.4 * math.sin(t * 2.3) + g(0, 0.03)
         trim_s = g(-2, 1.5) if revving else g(6, 1.5)
         vals = {
-            "RPM": g(2500, 30) if revving else g(735, 12), "SPEED": 0.0,
+            "RPM": g(2500, 30) if revving else g(735, 12),
+            "SPEED": g(80, 2) if revving else 0.0,
             "SHORT_FUEL_TRIM_1": trim_s, "LONG_FUEL_TRIM_1": g(6, 0.2),
-            "COOLANT_TEMP": g(90, 0.3), "MAF": g(9.5, 0.3) if revving else g(2.6, 0.1),
+            "COOLANT_TEMP": g(90, 0.3), "MAF": g(12.5, 0.4) if revving else g(2.6, 0.1),
             "O2_B1S1": max(0.05, min(0.9, o2)), "O2_B1S2": g(0.65, 0.02),
             "WB_LAMBDA": g(1.0, 0.01), "COMMANDED_EQUIV_RATIO": 1.0,
             "TIMING_ADVANCE": g(28, 1) if revving else g(8, 4.5),
@@ -298,6 +316,7 @@ class App(tk.Tk):
         self.pull_result = []
         self.last_diag = 0.0
         self.ports = {}           # label in the dropdown -> URL or device path
+        self.trip = economy.Trip()
         self.jobs = queue.Queue()
         self.results = queue.Queue()
 
@@ -323,7 +342,8 @@ class App(tk.Tk):
         self.proto.pack(side="left", padx=10)
         self.connect_btn = ttk.Button(top, text="Connect", command=self._toggle_connect)
         self.connect_btn.pack(side="left")
-        ttk.Button(top, text="Save report", command=self._save_report).pack(side="right")
+        ttk.Button(top, text="Ask Claude…", command=self._ask_claude).pack(side="right")
+        ttk.Button(top, text="Save report", command=self._save_report).pack(side="right", padx=6)
         self._refresh_ports()
 
         panes = ttk.PanedWindow(self, orient="vertical")
@@ -380,6 +400,7 @@ class App(tk.Tk):
         tabs.add(self._build_shake(tabs), text="Shake check")
         tabs.add(self._build_tips(tabs), text="Diagnosis and tips")
         tabs.add(self._build_perf(tabs), text="Performance vs stock")
+        tabs.add(self._build_economy(tabs), text="Fuel economy")
 
         self.status = tk.StringVar(value="Not connected")
         ttk.Label(self, textvariable=self.status, padding=10, anchor="w").pack(fill="x")
@@ -437,7 +458,8 @@ class App(tk.Tk):
         ttk.Label(bar, text="Engine").pack(side="left")
         self.engine = ttk.Combobox(bar, state="readonly", width=24,
                                    values=list(performance.ENGINES))
-        self.engine.set(self._load_settings().get("engine", list(performance.ENGINES)[0]))
+        self.settings = self._load_settings()
+        self.engine.set(self.settings.get("engine", list(performance.ENGINES)[0]))
         self.engine.bind("<<ComboboxSelected>>", lambda _e: (self._save_settings(),
                                                               self._refresh_panels(True)))
         self.engine.pack(side="left", padx=6)
@@ -468,6 +490,76 @@ class App(tk.Tk):
         self.perf_notes = {}
         return f
 
+    def _build_economy(self, parent):
+        f = ttk.Frame(parent, padding=8)
+        bar = ttk.Frame(f)
+        bar.pack(fill="x", pady=(0, 8))
+        ttk.Label(bar, text="Units").pack(side="left")
+        self.units = ttk.Combobox(bar, state="readonly", width=11, values=economy.UNITS)
+        self.units.set(self.settings.get("units", economy.UNITS[0]))
+        self.units.bind("<<ComboboxSelected>>", lambda _e: (self._save_settings(),
+                                                             self._render_economy()))
+        self.units.pack(side="left", padx=6)
+        ttk.Label(bar, text="Calibration %").pack(side="left", padx=(16, 0))
+        self.calib = tk.StringVar(value=str(self.settings.get("calibration", "100")))
+        sp = ttk.Spinbox(bar, from_=70, to=130, increment=1, width=5, textvariable=self.calib,
+                         command=self._save_settings)
+        sp.bind("<FocusOut>", lambda _e: self._save_settings())
+        sp.pack(side="left", padx=6)
+        ttk.Button(bar, text="Reset trip", command=lambda: (self.trip.reset(),
+                                                             self._render_economy())
+                   ).pack(side="left", padx=16)
+
+        grid = ttk.Frame(f)
+        grid.pack(fill="x")
+        self.eco = {}
+        big = ("Helvetica", 22, "bold")
+        for i, (key, label) in enumerate((("instant", "Right now"), ("average", "Trip average"),
+                                          ("stock", "Official combined rating"))):
+            ttk.Label(grid, text=label, foreground=GREY).grid(row=0, column=i, sticky="w",
+                                                              padx=(0, 40))
+            self.eco[key] = ttk.Label(grid, text="–", font=big)
+            self.eco[key].grid(row=1, column=i, sticky="w", padx=(0, 40))
+        self.eco["details"] = ttk.Label(f, text="", padding=(0, 10, 0, 0))
+        self.eco["details"].pack(fill="x")
+        self.eco["tips"] = ttk.Label(f, text="", wraplength=1000, justify="left",
+                                     foreground="#444444")
+        self.eco["tips"].pack(fill="x", pady=(4, 0))
+        ttk.Label(f, foreground=GREY, wraplength=1000, justify="left", text=(
+            "Fuel use is worked out from the air flow sensor and air-fuel ratio, usually "
+            "within 5–10%. To calibrate: fill the tank, reset the trip, drive, fill up again, "
+            "then set Calibration % to (litres you put in ÷ trip fuel used) × 100."
+        )).pack(fill="x", side="bottom")
+        return f
+
+    def _calibration(self):
+        try:
+            return max(50.0, min(150.0, float(self.calib.get()))) / 100
+        except (ValueError, AttributeError):
+            return 1.0
+
+    def _render_economy(self):
+        unit, t = self.units.get(), self.trip
+        if t.instant_l100 is not None:
+            self.eco["instant"].config(text=economy.fmt(t.instant_l100, unit))
+        elif t.instant_lph is not None:
+            self.eco["instant"].config(text=f"{t.instant_lph:.2f} L/h (stopped)")
+        else:
+            self.eco["instant"].config(text="–")
+        avg = t.average_l100
+        stock = economy.STOCK.get(self.engine.get())
+        colour = ""
+        if avg is not None and stock:
+            colour = GREEN if avg <= stock * 1.15 else AMBER if avg <= stock * 1.4 else RED
+        self.eco["average"].config(text=economy.fmt(avg, unit), foreground=colour)
+        self.eco["stock"].config(text=economy.fmt(stock, unit) if stock else "–")
+        mins = int(t.seconds // 60)
+        self.eco["details"].config(text=(
+            f"Trip: {t.distance_km:.1f} km in {mins} min   ·   fuel used {t.fuel_l:.2f} L "
+            f"({t.idle_fuel_l:.2f} L while stopped)   ·   engine: {self.engine.get()}"))
+        self.eco["tips"].config(text="\n".join(
+            "• " + x for x in economy.tips(t, self.engine.get(), unit, self.history)))
+
     def _load_settings(self):
         try:
             return json.loads(SETTINGS.read_text())
@@ -477,7 +569,9 @@ class App(tk.Tk):
     def _save_settings(self):
         try:
             LOG_DIR.mkdir(parents=True, exist_ok=True)
-            SETTINGS.write_text(json.dumps({"engine": self.engine.get()}))
+            self.settings.update(engine=self.engine.get(), units=self.units.get(),
+                                 calibration=self.calib.get())
+            SETTINGS.write_text(json.dumps(self.settings))
         except Exception:
             pass
 
@@ -520,6 +614,7 @@ class App(tk.Tk):
         self._render_shake(diagnosis.shake_checklist(self.codes_data, self.history,
                                                      self.misfires))
         self._render_perf()
+        self._render_economy()
 
     def _render_findings(self, findings):
         y = self.tips.yview()[0]
@@ -621,6 +716,13 @@ class App(tk.Tk):
 
     # ---------- actions ----------
     def _scan_ble(self):
+        if not bluetooth_allowed():
+            messagebox.showerror(
+                "Bluetooth permission missing",
+                "This copy of the app was built without the Bluetooth permission macOS "
+                "requires, so macOS would close it.\n\nRebuild it with the latest "
+                "build_mac_app.sh, or run “Run OBD Scanner.command” instead.")
+            return
         self.scan_btn.config(state="disabled", text="Searching…")
         self.status.set("Searching for Bluetooth LE devices for 6 seconds…")
 
@@ -667,6 +769,7 @@ class App(tk.Tk):
     def _connected(self, car):
         self.car = car
         self.history, self.pull, self.pull_result = [], None, []
+        self.trip.reset()
         self._set_connected(True)
         self.status.set(f"Connected: {car.name}")
         self._read_codes()
@@ -735,7 +838,9 @@ class App(tk.Tk):
                 self._refresh_panels()
             return
         self._update_live_table(data)
+        data["_t"] = time.time()
         self.history.append(data)
+        self.trip.update(data, calibration=self._calibration())
         del self.history[:-HISTORY_LEN]
         if self.log_writer:
             self.log_writer.writerow([datetime.now().isoformat(timespec="seconds")]
@@ -767,12 +872,17 @@ class App(tk.Tk):
             self.log_file.close()
             self.log_file = self.log_writer = None
 
-    def _save_report(self):
+    def _report_text(self):
         engine = self.engine.get()
         lines = [diagnosis.report(self.codes_data, self.history, self.misfires), "",
                  "Shake check:"]
         for c in diagnosis.shake_checklist(self.codes_data, self.history, self.misfires):
             lines.append(f"  [{c.status}] {c.name}: {c.evidence}")
+        unit, t = self.units.get(), self.trip
+        lines += ["", "Fuel economy (this trip):",
+                  f"  Average: {economy.fmt(t.average_l100, unit)} over {t.distance_km:.1f} km, "
+                  f"{t.fuel_l:.2f} L used ({t.idle_fuel_l:.2f} L idling)"]
+        lines += [f"  - {tip}" for tip in economy.tips(t, engine, unit, self.history)]
         lines += ["", f"Performance vs stock ({engine}):"]
         metrics = performance.everyday_metrics(self.history, engine)
         if self.pull_result:
@@ -780,10 +890,108 @@ class App(tk.Tk):
         for m in metrics:
             lines.append(f"  {m.name}: {m.yours} (stock {m.stock}) "
                          f"{VERDICT[m.verdict][0]}" + (f" | {m.note}" if m.note else ""))
+        return "\n".join(lines) + "\n"
+
+    def _save_report(self):
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         path = LOG_DIR / f"report-{datetime.now():%Y%m%d-%H%M%S}.txt"
-        path.write_text("\n".join(lines) + "\n")
+        path.write_text(self._report_text())
         self.status.set(f"Report saved to {path}")
+
+    # ---------- share with Claude ----------
+    def _ask_claude(self):
+        win = tk.Toplevel(self)
+        win.title("Ask Claude to analyse the data")
+        win.transient(self)
+        f = ttk.Frame(win, padding=14)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, wraplength=560, justify="left", text=(
+            "Describe the symptoms and any recent work on the car. The app adds the full "
+            "report and the raw readings, copies everything to the clipboard and opens "
+            "Claude in your browser: paste it into a new chat (⌘V) and send.")).pack(fill="x")
+        notes = tk.Text(f, width=72, height=9, wrap="word", font=("Helvetica", 13),
+                        relief="solid", borderwidth=1)
+        notes.insert("1.0", self.settings.get("claude_notes", ""))
+        notes.pack(fill="both", expand=True, pady=10)
+        ttk.Label(f, foreground=GREY, wraplength=560, justify="left", text=(
+            "For example: when it happens (cold start, idle, in gear, at speed), how it feels, "
+            "and parts replaced recently.")).pack(fill="x")
+        btns = ttk.Frame(f)
+        btns.pack(fill="x", pady=(10, 0))
+
+        def go():
+            text = notes.get("1.0", "end").strip()
+            self.settings["claude_notes"] = text
+            self._save_settings()
+            win.destroy()
+            self._share_with_claude(text)
+        ttk.Button(btns, text="Copy and open Claude", command=go).pack(side="right")
+        ttk.Button(btns, text="Cancel", command=win.destroy).pack(side="right", padx=6)
+        notes.focus_set()
+
+    def _analysis_bundle(self, notes):
+        engine = self.engine.get()
+        if not self.history and not self.codes_data:
+            data_note = "(No live data was recorded; the app wasn't connected to the car.)"
+        else:
+            data_note = ""
+        parts = [
+            "I'm diagnosing my 2012 Suzuki SX4 with my own OBD-II scanner app (ELM327 adapter, "
+            f"generic OBD-II / SAE J1979 data over ISO 15765-4 CAN). Engine: {engine}.",
+            "",
+            "Please analyse all of the data below as a whole: what is most likely causing the "
+            "symptoms, what you can rule out, anything that looks abnormal or inconsistent, and "
+            "what I should check or fix first (cheapest and most likely first). Say how sure "
+            "you are and what extra test would confirm it.",
+            "",
+            "## My notes",
+            notes or "(none)",
+            "",
+            "## App report (codes, findings, shake check, fuel economy, performance vs stock)",
+            "The app's verdicts use typical thresholds; treat them as hints, not facts.",
+            "",
+            self._report_text(),
+        ]
+        cols = [c for c in POLL if any(c in r for r in self.history)]
+        if self.history:
+            rows = self.history[-300:]
+            t0 = rows[0].get("_t", 0)
+            parts += ["## Raw live readings (oldest first, about one row per second)",
+                      "Units: rpm, km/h, fuel trims %, °C, MAF g/s, O2 V, lambda (WB_LAMBDA, "
+                      "COMMANDED_EQUIV_RATIO), timing ° BTDC, load %, throttle %, kPa, V, s.",
+                      "", "```csv", ",".join(["t_s"] + cols)]
+            for r in rows:
+                vals = [f"{r.get('_t', t0) - t0:.1f}"]
+                for c in cols:
+                    v = r.get(c, "")
+                    vals.append(f"{v:.3g}" if isinstance(v, float) else
+                                ("closed" if str(v).startswith("Closed") else
+                                 "open" if str(v).startswith("Open") else str(v)))
+                parts.append(",".join(vals))
+            parts.append("```")
+        if self.pull_result:
+            pcols = [c for c in FAST_POLL if any(c in r for r in self.pull_result)]
+            parts += ["", "## Full-throttle test readings", "", "```csv", ",".join(pcols)]
+            parts += [",".join(f"{r[c]:.4g}" if isinstance(r.get(c), float) else ""
+                               for c in pcols) for r in self.pull_result]
+            parts.append("```")
+        if data_note:
+            parts += ["", data_note]
+        return "\n".join(parts) + "\n"
+
+    def _share_with_claude(self, notes):
+        text = self._analysis_bundle(notes)
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        path = LOG_DIR / f"for-claude-{datetime.now():%Y%m%d-%H%M%S}.md"
+        path.write_text(text)
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        self.update()  # make sure the clipboard is set before the browser opens
+        webbrowser.open("https://claude.ai/new")
+        if sys.platform == "darwin":
+            subprocess.run(["open", "-R", str(path)], check=False)  # show it in Finder too
+        self.status.set(f"Copied for Claude ({len(text) // 1000} KB). Paste it into the new "
+                        f"chat with ⌘V. Also saved to {path}")
 
     def _quit(self):
         if self.log_file:

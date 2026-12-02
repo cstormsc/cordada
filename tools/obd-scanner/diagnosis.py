@@ -397,7 +397,7 @@ def report(codes, history, misfires=None):
     if history:
         lines.append(f"Live data averages over the last {min(len(history), 60)} readings:")
         recent = history[-60:]
-        for key in sorted({k for r in recent for k in r}):
+        for key in sorted({k for r in recent for k in r if not k.startswith("_")}):
             v = _vals(history, key, recent)
             if v:
                 lines.append(f"  {key}: avg {mean(v):.2f}  min {min(v):.2f}  max {max(v):.2f}")
