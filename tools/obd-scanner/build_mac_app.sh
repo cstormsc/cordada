@@ -2,13 +2,26 @@
 # Builds "OBD Scanner.app" into ./dist. Run on the Mac: ./build_mac_app.sh
 set -euo pipefail
 cd "$(dirname "$0")"
-if ! python3 -c "import tkinter" 2>/dev/null; then
-  echo "Your python3 has no Tk. Install Python from https://www.python.org/downloads/macos/"
-  echo "(or with Homebrew: brew install python-tk) and run this again."
+# Find a Python 3.10+ with Tk. Apple's built-in python3 (3.9) is too old:
+# the Bluetooth packages have no ready-made build for it.
+PY=""
+for c in python3.14 python3.13 python3.12 python3.11 python3.10 python3 \
+         /Library/Frameworks/Python.framework/Versions/Current/bin/python3; do
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c \
+      'import sys, tkinter; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+    PY="$(command -v "$c")"; break
+  fi
+done
+if [ -z "$PY" ]; then
+  echo "Python 3.10 or newer is needed (this Mac only has $(python3 --version 2>&1))."
+  echo "Install it from https://www.python.org/downloads/macos/ , then run this again."
   exit 1
 fi
-python3 -m venv .venv
-.venv/bin/pip install --quiet --upgrade pip obd bleak pyinstaller
+echo "Using $PY ($("$PY" --version))"
+rm -rf .venv build
+"$PY" -m venv .venv
+.venv/bin/python -m pip install --quiet --upgrade pip
+.venv/bin/python -m pip install --quiet --only-binary=:all: obd bleak pyinstaller
 .venv/bin/pyinstaller --noconfirm --clean --windowed --name "OBD Scanner" \
   --osx-bundle-identifier local.obdscanner \
   --hidden-import obdble.protocol_ble --hidden-import economy --collect-submodules bleak \
