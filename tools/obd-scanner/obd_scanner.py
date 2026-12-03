@@ -189,12 +189,25 @@ class RealCar:
         for i, attempt in enumerate(attempts):
             if i:
                 time.sleep(3)  # let the adapter finish resetting before reopening it
-            self.c = obd.OBD(port, protocol=attempt, baudrate=baud, fast=False, timeout=2)
+            # Cheap adapters can be slow to wake up: give the first contact 3 tries
+            for wake in range(3 if i == 0 else 1):
+                if wake:
+                    self.log.info("No reply from the adapter; trying again (%d)", wake + 1)
+                    time.sleep(3)
+                self.c = obd.OBD(port, protocol=attempt, baudrate=baud, fast=False,
+                                 timeout=2)
+                if self.c.status() != obd.OBDStatus.NOT_CONNECTED:
+                    break
+                self.c.close()
             if not self.c.is_connected():
                 status = self.c.status()
                 self.c.close()
                 if status == obd.OBDStatus.NOT_CONNECTED and i == 0:
-                    raise RuntimeError("No reply from the adapter. Is it paired and plugged in?")
+                    raise RuntimeError(
+                        "No reply from the adapter. Check it isn't connected to another "
+                        "device (another computer or a phone app), unplug it for 10 seconds, "
+                        "and pick the adapter's own name in the list (not Bluetooth-Incoming-"
+                        f"Port). Details: {DEBUG_LOG}")
                 self.log.info("Protocol %s: car not connected", attempt or "auto")
                 continue
             self._find_commands()
