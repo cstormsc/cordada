@@ -144,51 +144,119 @@ def display_rows(data):
     return out
 
 
+DEBUG_LOG = LOG_DIR / "debug.log"
+
+
+def start_debug_log():
+    """Logs every command the adapter sends and receives, for troubleshooting."""
+    import logging
+    from logging.handlers import RotatingFileHandler
+
+    import obd
+
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    for h in list(obd.logger.handlers):
+        if getattr(h, "_obd_scanner", False):
+            obd.logger.removeHandler(h)
+            h.close()
+        elif isinstance(h, logging.StreamHandler):
+            h.setLevel(logging.WARNING)  # keep the console quiet
+    handler = RotatingFileHandler(DEBUG_LOG, mode="w", maxBytes=2_000_000, backupCount=1)
+    handler._obd_scanner = True
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    obd.logger.addHandler(handler)
+    obd.logger.setLevel(logging.DEBUG)
+    return obd.logger
+
+
 class RealCar:
     def __init__(self, port, protocol):
         import obd
-        from obd import OBDCommand
-        from obd.protocols import ECU
 
         if port.startswith("ble://"):
             import obdble  # noqa: F401  (registers the ble:// handler)
 
-        obd.logger.setLevel("ERROR")
         self.obd = obd
+        self.log = start_debug_log()
+        self.log.info("OBD Scanner connecting to %s, protocol %s", port, protocol or "auto")
         # BLE ignores baud rate; giving one skips python-OBD's slow baud-rate search
         baud = 38400 if port.startswith("ble://") else None
-        self.c = obd.OBD(port, protocol=protocol, baudrate=baud, fast=False, timeout=1)
-        if not self.c.is_connected():
-            status = self.c.status()
-            self.c.close()
-            if status == obd.OBDStatus.NOT_CONNECTED:
-                raise RuntimeError("No reply from the adapter. Is it paired and plugged in?")
-            raise RuntimeError("Adapter found, but the car did not answer. "
-                               "Turn the ignition on, or try another protocol.")
-        self.name = f"{port} · {self.c.protocol_name()}"
+        self.failures = 0
 
+        # A chosen protocol "connects" even when the car gives no real answer, so if
+        # nothing can be read, try again with auto-detect before giving up.
+        attempts = [protocol, None] if protocol else [None]
+        for i, attempt in enumerate(attempts):
+            if i:
+                time.sleep(3)  # let the adapter finish resetting before reopening it
+            self.c = obd.OBD(port, protocol=attempt, baudrate=baud, fast=False, timeout=2)
+            if not self.c.is_connected():
+                status = self.c.status()
+                self.c.close()
+                if status == obd.OBDStatus.NOT_CONNECTED and i == 0:
+                    raise RuntimeError("No reply from the adapter. Is it paired and plugged in?")
+                self.log.info("Protocol %s: car not connected", attempt or "auto")
+                continue
+            self._find_commands()
+            if self.cmds:
+                break
+            self.log.info("Protocol %s: connected but no data from the car", attempt or "auto")
+            self.c.close()
+        else:
+            raise RuntimeError(
+                "The adapter works, but the car's engine computer isn't answering. Turn the "
+                "ignition fully on (dashboard lights on) or start the engine, then connect "
+                f"again. Details: {DEBUG_LOG}")
+        self.name = (f"{port} · {self.c.protocol_name()} · "
+                     f"{len(self.cmds)} live readings available")
+        self.log.info("Connected: %s; reading %s", self.name, ", ".join(self.cmds))
+
+    def _find_commands(self):
+        from obd import OBDCommand
+        from obd.protocols import ECU
+
+        obd = self.obd
         self.cmds = {}
         for name in POLL:
             if name != "WB_LAMBDA" and self.c.supports(obd.commands[name]):
                 self.cmds[name] = obd.commands[name]
+        wb = [p for p in ("O2_S1_WR_CURRENT", "O2_S1_WR_VOLTAGE")
+              if self.c.supports(obd.commands[p])]
+        if not self.cmds:
+            # The car didn't send its list of supported readings (some adapters and
+            # cars get this wrong): ask for each reading directly instead.
+            self.log.info("No supported-PID list from the car; probing each reading")
+            basics = ("RPM", "COOLANT_TEMP", "ENGINE_LOAD")
+            if all(self.c.query(obd.commands[n], force=True).is_null() for n in basics):
+                return  # the car isn't answering at all
+            for name in POLL:
+                if name == "WB_LAMBDA":
+                    continue
+                if not self.c.query(obd.commands[name], force=True).is_null():
+                    self.cmds[name] = obd.commands[name]
+            if self.cmds:
+                wb = [p for p in ("O2_S1_WR_CURRENT", "O2_S1_WR_VOLTAGE")
+                      if not self.c.query(obd.commands[p], force=True).is_null()]
         # Wideband (air-fuel) sensor: python-OBD only decodes its voltage or current,
         # so read the lambda bytes ourselves from the same PID.
-        for pid in ("O2_S1_WR_CURRENT", "O2_S1_WR_VOLTAGE"):
-            if self.c.supports(obd.commands[pid]):
-                self.cmds["WB_LAMBDA"] = OBDCommand(
-                    "WB_LAMBDA", "Wideband lambda B1S1", obd.commands[pid].command, 6,
-                    lambda m: (m[0].data[2] * 256 + m[0].data[3]) * 2 / 65536,
-                    ECU.ENGINE, True)
-                break
+        if wb:
+            self.cmds["WB_LAMBDA"] = OBDCommand(
+                "WB_LAMBDA", "Wideband lambda B1S1", obd.commands[wb[0]].command, 6,
+                lambda m: (m[0].data[2] * 256 + m[0].data[3]) * 2 / 65536,
+                ECU.ENGINE, True)
 
     def codes(self):
-        out = []
+        """Returns (codes, misfires); codes is None if the car didn't answer."""
+        out, answered = [], False
         for kind, cmd in (("Stored", self.obd.commands.GET_DTC),
                           ("Pending", self.obd.commands.GET_CURRENT_DTC)):
             r = self.c.query(cmd, force=True)
-            for code, desc in (r.value or []):
+            if r.is_null():
+                continue
+            answered = True
+            for code, desc in r.value:
                 out.append((code, kind, desc or "Manufacturer-specific code"))
-        return out, self.misfires()
+        return (out if answered else None), self.misfires()
 
     def misfires(self):
         """Per-cylinder misfire counts from Mode 06, or None if the car doesn't report them."""
@@ -214,7 +282,11 @@ class RealCar:
             cmd = self.cmds.get(name)
             if cmd is None:
                 continue
-            v = self.c.query(cmd, force=(name == "WB_LAMBDA")).value
+            try:
+                v = self.c.query(cmd, force=True).value
+            except Exception as e:  # one bad reading shouldn't stop the others
+                self.log.warning("Reading %s failed: %s", name, e)
+                continue
             if v is None:
                 continue
             if name == "FUEL_STATUS":
@@ -223,6 +295,11 @@ class RealCar:
                 data[name] = float(v.magnitude)
             elif isinstance(v, (int, float)):
                 data[name] = float(v)
+        self.failures = 0 if data else self.failures + 1
+        if self.failures >= 5:
+            self.failures = 0
+            raise RuntimeError("The car stopped answering (ignition off, or the adapter "
+                               f"lost connection). Details: {DEBUG_LOG}")
         return data
 
     def start_pull(self):
@@ -782,6 +859,12 @@ class App(tk.Tk):
 
     def _show_codes(self, result):
         codes, misfires = result
+        if codes is None:
+            self.misfires = misfires
+            self.codes.delete(*self.codes.get_children())
+            self.status.set("The car didn't answer the trouble-code request, so codes are "
+                            "unknown (not the same as no codes). Try Read codes again.")
+            return
         self.codes_data, self.misfires = codes, misfires
         self.codes.delete(*self.codes.get_children())
         for row in codes:
@@ -977,6 +1060,13 @@ class App(tk.Tk):
             parts.append("```")
         if data_note:
             parts += ["", data_note]
+        try:
+            tail = DEBUG_LOG.read_text(errors="replace").splitlines()[-80:]
+        except OSError:
+            tail = []
+        if tail:
+            parts += ["", "## Adapter log (last lines, for connection problems)", "", "```",
+                      *tail, "```"]
         return "\n".join(parts) + "\n"
 
     def _share_with_claude(self, notes):
