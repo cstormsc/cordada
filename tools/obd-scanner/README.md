@@ -83,3 +83,14 @@ without Suzuki addressing, CAN, J1850). The first connection can take about
 2 minutes; the app remembers what worked, so later ones are quick. If nothing
 answers, the adapter probably can't do K-line: a genuine-chip adapter
 (for example OBDLink or Vgate vLinker) will.
+
+## Linux
+
+Works on any Linux with a desktop (Ubuntu, Debian, Raspberry Pi OS, Fedora...):
+
+    cd obd-scanner && ./run_linux.sh
+
+The first run installs what it needs and adds you to the `dialout` group so the
+app can use a USB adapter; log out and back in once after that. USB adapters
+appear as `/dev/ttyUSB0`; Bluetooth LE adapters are found with
+"Find Bluetooth LE". Saved files go to `~/Documents/OBD Scanner`.

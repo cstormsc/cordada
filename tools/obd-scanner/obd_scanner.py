@@ -100,13 +100,16 @@ def bluetooth_allowed():
 # Ports every Mac has that are never an OBD adapter
 NOT_ADAPTERS = ("bluetooth-incoming", "debug-console", "wlan-debug", "bluetooth-modem")
 OBD_NAME_HINTS = ("obd", "elm", "vlink", "v-link", "vgate", "icar", "konnwei", "spp",
-                  "veepeak", "obdlink", "usbserial", "wchusbserial", "usbmodem")
+                  "veepeak", "obdlink", "usbserial", "wchusbserial", "usbmodem",
+                  "ttyusb", "ttyacm", "rfcomm")
 
 
 def serial_ports():
     """Serial ports that could be an OBD adapter, likeliest first."""
-    ports = [p for p in glob.glob("/dev/cu.*")
-             if not any(n in p.lower() for n in NOT_ADAPTERS)]
+    # macOS: /dev/cu.*; Linux: USB adapters are ttyUSB/ttyACM, paired Bluetooth is rfcomm
+    found = glob.glob("/dev/cu.*") + [p for pat in ("ttyUSB*", "ttyACM*", "rfcomm*")
+                                      for p in glob.glob("/dev/" + pat)]
+    ports = [p for p in found if not any(n in p.lower() for n in NOT_ADAPTERS)]
     return sorted(ports, key=lambda p: (not any(h in p.lower() for h in OBD_NAME_HINTS), p))
 
 
