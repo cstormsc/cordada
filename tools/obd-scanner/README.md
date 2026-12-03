@@ -73,3 +73,13 @@ Then replace the copy in Applications with the new `dist/OBD Scanner.app`.
    the laptop.
 
 Choose **Demo (no car)** to try the app without the car.
+
+## If the car doesn't answer
+
+Some SX4s (mostly outside the US) talk over K-line instead of CAN, and only
+answer when the engine computer is addressed directly. If CAN gets no answer,
+the app tries every protocol in turn (K-line KWP2000 and ISO 9141-2, with and
+without Suzuki addressing, CAN, J1850). The first connection can take about
+2 minutes; the app remembers what worked, so later ones are quick. If nothing
+answers, the adapter probably can't do K-line: a genuine-chip adapter
+(for example OBDLink or Vgate vLinker) will.

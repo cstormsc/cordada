@@ -35,6 +35,8 @@ TEST_SECONDS = 30   # longest full-throttle recording
 PROTOCOLS = {
     "Auto-detect": None,
     "CAN 11-bit 500k (SX4)": "6",
+    "K-line KWP2000 (ISO 14230)": "5",
+    "K-line ISO 9141-2": "3",
     "CAN 29-bit 500k": "7",
     "CAN 11-bit 250k": "8",
     "CAN 29-bit 250k": "9",
@@ -178,8 +180,33 @@ def start_debug_log():
     return obd.logger
 
 
+# Every way the app tries to reach the engine computer when the usual ones fail:
+# (ELM protocol, header to send or None, description). Many Suzukis sold outside
+# the US use K-line and only answer when the engine computer (address 10) is
+# addressed directly: header 81 10 F1.
+SEARCH = [
+    ("5", None, "K-line KWP2000, fast init"),
+    ("5", "8110F1", "K-line KWP2000, fast init, addressed to the engine computer"),
+    ("4", None, "K-line KWP2000, slow init"),
+    ("4", "8110F1", "K-line KWP2000, slow init, addressed to the engine computer"),
+    ("3", None, "K-line ISO 9141-2"),
+    ("6", None, "CAN 11-bit 500k"),
+    ("8", None, "CAN 11-bit 250k"),
+    ("7", None, "CAN 29-bit 500k"),
+    ("9", None, "CAN 29-bit 250k"),
+    ("1", None, "J1850 PWM"),
+    ("2", None, "J1850 VPW"),
+]
+
+
+def answered_0100(lines):
+    """True if the adapter's reply lines contain a real answer to 0100."""
+    text = "".join(lines).replace(" ", "").upper()
+    return "4100" in text and "ERROR" not in text and "UNABLE" not in text
+
+
 class RealCar:
-    def __init__(self, port, protocol):
+    def __init__(self, port, protocol, preferred=None):
         import obd
 
         if port.startswith("ble://"):
@@ -191,6 +218,16 @@ class RealCar:
         # BLE ignores baud rate; giving one skips python-OBD's slow baud-rate search
         baud = 38400 if port.startswith("ble://") else None
         self.failures = 0
+        self.link = None  # (protocol, header) that worked, to remember for next time
+
+        # The way that worked last time, if any: fastest when it still works
+        if preferred:
+            try:
+                self._connect_with(port, baud, *preferred)
+                return
+            except RuntimeError as e:
+                self.log.info("Last time's protocol %s didn't work now: %s", preferred, e)
+                time.sleep(3)
 
         # A chosen protocol "connects" even when the car gives no real answer, so if
         # nothing can be read, try again with auto-detect before giving up.
@@ -232,13 +269,71 @@ class RealCar:
             self.log.info("Protocol %s: connected but no data from the car", attempt or "auto")
             self.c.close()
         else:
-            raise RuntimeError(
-                "The adapter works, but the car's engine computer isn't answering. Turn the "
-                "ignition fully on (dashboard lights on) or start the engine, then connect "
-                f"again. Details: {DEBUG_LOG}")
-        self.name = (f"{port} · {self.c.protocol_name()} · "
+            time.sleep(3)
+            self._search_protocols(port, baud)
+            return
+        self.link = (self.c.interface.protocol_id(), None)
+        self._connected_name(port)
+
+    def _connected_name(self, port, extra=""):
+        self.name = (f"{port} · {self.c.protocol_name()}{extra} · "
                      f"{len(self.cmds)} live readings available")
         self.log.info("Connected: %s; reading %s", self.name, ", ".join(self.cmds))
+
+    def _raw(self, cmd, delay=None):
+        """Sends one command straight to the adapter and returns its reply lines."""
+        lines = self.c.interface._ELM327__send(cmd.encode(), delay=delay)
+        self.log.info("Search: %s -> %s", cmd, " | ".join(lines) or "(nothing)")
+        return lines
+
+    def _search_protocols(self, port, baud):
+        """Tries every protocol and addressing until the engine computer answers."""
+        obd = self.obd
+        self.log.info("Searching every protocol for the engine computer")
+        self.c = obd.OBD(port, protocol="6", baudrate=baud, fast=False, timeout=2)
+        if self.c.status() == obd.OBDStatus.NOT_CONNECTED:
+            self.c.close()
+            raise RuntimeError(f"The adapter stopped answering. Details: {DEBUG_LOG}")
+        found = None
+        try:
+            for proto, header, label in SEARCH:
+                for cmd in ("ATD", "ATE0", "ATH1", "ATL0", "ATSP" + proto):
+                    self._raw(cmd)
+                if header:
+                    self._raw("ATSH" + header)
+                # K-line needs a few seconds to wake the engine computer up
+                lines = self._raw("0100", delay=6 if proto in "345" else 1.5)
+                if answered_0100(lines):
+                    self.log.info("The engine computer answers on: %s", label)
+                    found = (proto, header, label)
+                    break
+        finally:
+            self.c.close()
+        if not found:
+            raise RuntimeError(
+                "The adapter works, but the engine computer didn't answer on any protocol "
+                "(CAN, K-line or J1850), with the engine running. Likely causes: the adapter "
+                "can't do K-line (common in cheap Bluetooth LE adapters), the OBD port's "
+                f"data pins aren't wired, or a blown fuse. Details: {DEBUG_LOG}")
+        time.sleep(3)
+        self._connect_with(port, baud, *found)
+
+    def _connect_with(self, port, baud, proto, header=None, label=""):
+        obd = self.obd
+        self.c = obd.OBD(port, protocol=proto, baudrate=baud, fast=False, timeout=2)
+        if self.c.status() == obd.OBDStatus.NOT_CONNECTED:
+            self.c.close()
+            raise RuntimeError(f"No reply from the adapter. Details: {DEBUG_LOG}")
+        if header:
+            self._raw("ATSH" + header)
+            self._raw("0100", delay=6)  # wake the engine computer with the right address
+        self._find_commands()
+        if not self.cmds:
+            self.c.close()
+            raise RuntimeError(f"The car didn't answer on protocol {proto}. Details: {DEBUG_LOG}")
+        self.link = (proto, header)
+        self._connected_name(port, f" ({label})" if label else
+                             (" (addressed to the engine computer)" if header else ""))
 
     def _find_commands(self):
         from obd import OBDCommand
@@ -873,14 +968,19 @@ class App(tk.Tk):
         label, protocol = self.port.get(), PROTOCOLS[self.proto.get()]
         port = self.ports.get(label, label)
         self.connect_btn.config(state="disabled")
-        self.status.set(f"Connecting to {label}… (can take up to a minute)")
-        self._run(lambda: DemoCar() if port == DEMO_PORT else RealCar(port, protocol),
-                  self._connected)
+        self.status.set(f"Connecting to {label}… (the first time this can take up to 2 "
+                        "minutes while the app finds how your car talks)")
+        link = self.settings.get("car_link")
+        preferred = tuple(link) if link and protocol in (None, "6") else None
+        self._run(lambda: DemoCar() if port == DEMO_PORT
+                  else RealCar(port, protocol, preferred), self._connected)
 
     def _connected(self, car):
         self.car = car
         if not isinstance(car, DemoCar):
             self.settings["last_port"] = self.port.get()  # preselect it next time
+            if car.link:
+                self.settings["car_link"] = list(car.link)  # how this car talks
             self._save_settings()
         self.history, self.pull, self.pull_result = [], None, []
         self.trip.reset()
