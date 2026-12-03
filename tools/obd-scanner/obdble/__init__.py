@@ -18,7 +18,7 @@ OBD_HINTS = ("obd", "elm", "vlink", "v-link", "vgate", "icar", "konnwei", "kw9",
 
 
 def scan(timeout=6.0):
-    """Returns [(name, address)] of nearby BLE devices, likely OBD adapters first."""
+    """Returns [(name, address, likely_obd)] of nearby BLE devices, likely ones first."""
     from bleak import BleakScanner
 
     devices = asyncio.run(BleakScanner.discover(timeout=timeout))
@@ -29,4 +29,5 @@ def scan(timeout=6.0):
             continue
         likely = any(h in name.lower() for h in OBD_HINTS)
         found.append((not likely, name, d.address))
-    return [(name, addr) for _, name, addr in sorted(found)]
+    # (name, address, looks like an OBD adapter), likely adapters first
+    return [(name, addr, not unlikely) for unlikely, name, addr in sorted(found)]

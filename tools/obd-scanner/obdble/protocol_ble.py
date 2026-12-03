@@ -1,8 +1,8 @@
 """pyserial handler for "ble://<address>" URLs (see obdble/__init__.py)."""
 
 import asyncio
+import logging
 import threading
-import time
 
 from serial.serialutil import PortNotOpenError, SerialBase, SerialException, Timeout
 
@@ -19,6 +19,8 @@ KNOWN = [
 ]
 SKIP_SERVICES = ("00001800-", "00001801-", "0000180a-", "0000180f-")
 CHUNK = 20  # bytes per BLE write; safe for every adapter
+log = logging.getLogger("obd")  # same log file as the rest of the app
+last_error = ""  # why the last connection failed, for the app's message
 
 
 def find_channels(services):
@@ -45,35 +47,76 @@ def find_channels(services):
 
 class Serial(SerialBase):
     def open(self):
+        global last_error
         if self._port is None:
             raise SerialException("Port must be configured before it can be used.")
         if self.is_open:
             raise SerialException("Port is already open.")
         self.address = self._port.split("://", 1)[1].strip("/")
+        self._client = None
         self._buf = bytearray()
         self._cond = threading.Condition()
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._loop.run_forever, daemon=True)
         self._thread.start()
         try:
-            self._call(self._connect(), 25)
+            self._call(self._connect(), 90)
         except Exception as e:
+            last_error = (str(e) or type(e).__name__).rstrip(".")
+            log.error("Bluetooth LE connection failed: %s", last_error)
             self._stop_loop()
-            raise SerialException(f"Could not connect to Bluetooth device: {e}") from e
+            self._loop = None  # nothing left to close
+            raise SerialException(f"Could not connect to Bluetooth device: {last_error}") from e
+        last_error = ""
         self.is_open = True
 
     def _call(self, coro, timeout):
         return asyncio.run_coroutine_threadsafe(coro, self._loop).result(timeout)
 
     async def _connect(self):
-        from bleak import BleakClient
+        from bleak import BleakClient, BleakScanner
 
-        self._client = BleakClient(self.address, disconnected_callback=self._on_disconnect)
-        await self._client.connect(timeout=20)
-        notify, write = find_channels(self._client.services)
-        self._write_char = write
-        self._write_response = "write-without-response" not in write.properties
-        await self._client.start_notify(notify, self._on_data)
+        # macOS connects far more reliably to a device it has just seen in a scan
+        log.info("Bluetooth LE: looking for %s", self.address)
+        device = await BleakScanner.find_device_by_address(self.address, timeout=15)
+        if device is None:
+            raise SerialException(
+                "the adapter isn't advertising. It stops doing that while it's connected "
+                "to something else (a phone app, another computer, or a stuck earlier "
+                "connection): unplug it for 10 seconds and try again")
+        log.info("Bluetooth LE: found %r", getattr(device, "name", None))
+        error = None
+        for attempt in range(3):
+            if attempt:
+                log.info("Bluetooth LE: retrying connection (%d)", attempt + 1)
+                await asyncio.sleep(2)
+            self._client = BleakClient(device, disconnected_callback=self._on_disconnect)
+            try:
+                await self._client.connect(timeout=20)
+                for svc in self._client.services:
+                    log.info("Bluetooth LE service %s: %s", svc.uuid, ", ".join(
+                        f"{c.uuid} [{'/'.join(c.properties)}]" for c in svc.characteristics))
+                notify, write = find_channels(self._client.services)
+                log.info("Bluetooth LE: reading from %s, writing to %s", notify.uuid, write.uuid)
+                self._write_char = write
+                self._write_response = "write-without-response" not in write.properties
+                await self._client.start_notify(notify, self._on_data)
+                return
+            except SerialException:
+                await self._safe_disconnect()
+                raise  # not an OBD adapter; retrying won't help
+            except Exception as e:
+                error = e
+                log.warning("Bluetooth LE connection attempt %d failed: %s", attempt + 1, e)
+                await self._safe_disconnect()  # never leave a half-open connection behind
+        raise error
+
+    async def _safe_disconnect(self):
+        try:
+            if self._client is not None:
+                await self._client.disconnect()
+        except Exception:
+            pass
 
     def _on_data(self, _sender, data):
         with self._cond:
@@ -81,6 +124,7 @@ class Serial(SerialBase):
             self._cond.notify_all()
 
     def _on_disconnect(self, _client):
+        log.info("Bluetooth LE: adapter disconnected")
         self.is_open = False
         with self._cond:
             self._cond.notify_all()
@@ -92,11 +136,10 @@ class Serial(SerialBase):
     def close(self):
         if getattr(self, "_loop", None) is None:
             return
-        if self.is_open:
-            try:
-                self._call(self._client.disconnect(), 5)
-            except Exception:
-                pass
+        try:
+            self._call(self._safe_disconnect(), 5)
+        except Exception:
+            pass
         self.is_open = False
         self._stop_loop()
         self._loop = None

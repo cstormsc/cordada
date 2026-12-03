@@ -95,8 +95,17 @@ def bluetooth_allowed():
         return True  # can't tell; don't block
 
 
+# Ports every Mac has that are never an OBD adapter
+NOT_ADAPTERS = ("bluetooth-incoming", "debug-console", "wlan-debug", "bluetooth-modem")
+OBD_NAME_HINTS = ("obd", "elm", "vlink", "v-link", "vgate", "icar", "konnwei", "spp",
+                  "veepeak", "obdlink", "usbserial", "wchusbserial", "usbmodem")
+
+
 def serial_ports():
-    return [p for p in sorted(glob.glob("/dev/cu.*")) if "Bluetooth-Incoming" not in p]
+    """Serial ports that could be an OBD adapter, likeliest first."""
+    ports = [p for p in glob.glob("/dev/cu.*")
+             if not any(n in p.lower() for n in NOT_ADAPTERS)]
+    return sorted(ports, key=lambda p: (not any(h in p.lower() for h in OBD_NAME_HINTS), p))
 
 
 def short_fuel_status(value):
@@ -199,9 +208,16 @@ class RealCar:
                 if self.c.status() != obd.OBDStatus.NOT_CONNECTED:
                     break
                 self.c.close()
+                if port.startswith("ble://"):
+                    break  # the BLE layer already scanned and retried
             if not self.c.is_connected():
                 status = self.c.status()
                 self.c.close()
+                if status == obd.OBDStatus.NOT_CONNECTED and i == 0 and \
+                        port.startswith("ble://"):
+                    import obdble.protocol_ble as ble
+                    raise RuntimeError("Couldn't connect to the Bluetooth adapter: "
+                                       f"{ble.last_error or 'no reply'}. Details: {DEBUG_LOG}")
                 if status == obd.OBDStatus.NOT_CONNECTED and i == 0:
                     raise RuntimeError(
                         "No reply from the adapter. Check it isn't connected to another "
@@ -410,6 +426,7 @@ class App(tk.Tk):
         self.jobs = queue.Queue()
         self.results = queue.Queue()
 
+        self.settings = self._load_settings()
         self._build()
         self._set_connected(False)
         self._refresh_panels()
@@ -548,7 +565,6 @@ class App(tk.Tk):
         ttk.Label(bar, text="Engine").pack(side="left")
         self.engine = ttk.Combobox(bar, state="readonly", width=24,
                                    values=list(performance.ENGINES))
-        self.settings = self._load_settings()
         self.engine.set(self.settings.get("engine", list(performance.ENGINES)[0]))
         self.engine.bind("<<ComboboxSelected>>", lambda _e: (self._save_settings(),
                                                               self._refresh_panels(True)))
@@ -668,15 +684,16 @@ class App(tk.Tk):
     def _refresh_ports(self, ble=None):
         if ble is not None:
             self.ports = {k: v for k, v in self.ports.items() if not v.startswith("ble://")}
-            for name, addr in ble:
+            for name, addr, _likely in ble:
                 self.ports[f"BLE: {name}"] = f"ble://{addr}"
         self.ports = {k: v for k, v in self.ports.items() if v.startswith("ble://")}
         self.ports.update({p: p for p in serial_ports()})
         self.ports[DEMO_PORT] = DEMO_PORT
         labels = list(self.ports)
         self.port["values"] = labels
+        last = getattr(self, "settings", {}).get("last_port")
         if self.port.get() not in labels:
-            self.port.set(labels[0])
+            self.port.set(last if last in labels else labels[0])
 
     def _set_connected(self, on):
         state = "normal" if on else "disabled"
@@ -828,10 +845,14 @@ class App(tk.Tk):
     def _scanned(self, found):
         self.scan_btn.config(state="normal", text="Find Bluetooth LE")
         self._refresh_ports(ble=found)
-        if found:
-            self.port.set(f"BLE: {found[0][0]}")
-            self.status.set(f"Found {len(found)} Bluetooth LE device(s). The likeliest "
-                            "adapter is selected; press Connect.")
+        likely = [f for f in found if f[2]]
+        if likely:
+            self.port.set(f"BLE: {likely[0][0]}")
+            self.status.set(f"Found {len(found)} Bluetooth LE device(s); selected "
+                            f"“{likely[0][0]}”, which looks like an OBD adapter. Press Connect.")
+        elif found:
+            self.status.set(f"Found {len(found)} Bluetooth LE device(s), but none is named "
+                            "like an OBD adapter. Open the Adapter list and pick yours (BLE: …).")
         else:
             self.status.set("No Bluetooth LE devices found. Is the adapter plugged in, with "
                             "the ignition on, and Bluetooth allowed for this app?")
@@ -852,12 +873,15 @@ class App(tk.Tk):
         label, protocol = self.port.get(), PROTOCOLS[self.proto.get()]
         port = self.ports.get(label, label)
         self.connect_btn.config(state="disabled")
-        self.status.set(f"Connecting to {label}… (can take 10–30 s)")
+        self.status.set(f"Connecting to {label}… (can take up to a minute)")
         self._run(lambda: DemoCar() if port == DEMO_PORT else RealCar(port, protocol),
                   self._connected)
 
     def _connected(self, car):
         self.car = car
+        if not isinstance(car, DemoCar):
+            self.settings["last_port"] = self.port.get()  # preselect it next time
+            self._save_settings()
         self.history, self.pull, self.pull_result = [], None, []
         self.trip.reset()
         self._set_connected(True)
