@@ -10,10 +10,42 @@ from statistics import mean, pstdev
 
 STOICH = 14.7  # petrol air-fuel ratio at lambda 1.0
 
+SX4_16, SX4_20 = "Suzuki SX4 1.6 (M16A, 120 PS)", "Suzuki SX4 2.0 (J20A, 150 hp)"
 ENGINES = {
-    "1.6 M16A VVT (120 PS)": {"litres": 1.586, "kw": 88, "idle_maf": (1.8, 3.2)},
-    "2.0 J20A (150 hp)": {"litres": 1.995, "kw": 112, "idle_maf": (2.2, 3.8)},
+    SX4_16: {"litres": 1.586, "kw": 88, "idle_maf": (1.8, 3.2), "fuel": "petrol",
+             "cylinders": 4, "turbo": False},
+    SX4_20: {"litres": 1.995, "kw": 112, "idle_maf": (2.2, 3.8), "fuel": "petrol",
+             "cylinders": 4, "turbo": False},
 }
+OLD_NAMES = {"1.6 M16A VVT (120 PS)": SX4_16, "2.0 J20A (150 hp)": SX4_20}
+OTHER = "Other car…"
+POWER_UNITS = {"kW": 1.0, "hp": 0.7457, "PS": 0.7355}
+
+
+def custom_engine(c):
+    """(name, spec) for a car the user describes. c: {"name", "litres", "power",
+    "power_unit", "fuel", "cylinders", "turbo"}."""
+    litres = float(c["litres"])
+    kw = float(c["power"]) * POWER_UNITS[c.get("power_unit", "kW")]
+    fuel = c.get("fuel", "petrol")
+    turbo = bool(c.get("turbo"))
+    spec = {"litres": litres, "kw": round(kw), "fuel": fuel,
+            "cylinders": int(c.get("cylinders", 4)), "turbo": turbo, "custom": True,
+            # warm idle air flow scales with engine size (about 1.1–2.0 g/s per litre);
+            # diesels have no throttle, so their idle air flow isn't comparable
+            "idle_maf": (round(litres * 1.1, 1), round(litres * 2.0, 1))
+            if fuel == "petrol" else None}
+    name = (c.get("name") or "").strip() or "My car"
+    name += f" ({litres:.1f} L {fuel}{' turbo' if turbo else ''}, {kw:.0f} kW)"
+    return name, spec
+
+
+def spec_text(name):
+    s = ENGINES.get(name)
+    if not s:
+        return name
+    return (f"{name}: {s['litres']:.1f} L {s['fuel']}{' turbo' if s['turbo'] else ''}, "
+            f"{s['cylinders']} cylinders, {s['kw']} kW")
 
 GOOD, WARN, BAD, NONE = "good", "check", "bad", "–"
 
@@ -73,8 +105,10 @@ def volumetric_efficiency(row, litres):
     return 100 * maf / theoretical
 
 
-def power_kw(maf, afr=None):
-    """Rough engine power from air flow: fuel energy × ~30% efficiency."""
+def power_kw(maf, afr=None, fuel="petrol"):
+    """Rough engine power from air flow: fuel energy × efficiency (~30% petrol, ~37% diesel)."""
+    if fuel == "diesel":
+        return maf / 20.0 * 42.6 * 0.37  # diesels run lean even at full load
     afr = afr or 12.8
     return maf / afr * 43.0 * 0.30
 
@@ -89,13 +123,19 @@ def _warm_idle(history):
 def everyday_metrics(history, engine):
     """Idle and cruise comparison with stock, from normal live data."""
     spec = ENGINES[engine]
+    diesel = spec["fuel"] == "diesel"
     idle = _warm_idle(history)[-60:]
     out = []
     if len(idle) < 10:
         return [Metric("Warm idle readings", f"{len(idle)} of 10 needed", "engine at 80 °C+",
                        NONE, "Let the warm engine idle for a minute.")]
+    if diesel:
+        out.append(Metric("Air-fuel ratio and fuel trims", "don't apply", "", NONE,
+                          "Diesels run with lots of extra air and have no fuel trims, so the "
+                          "petrol mixture checks are skipped."))
+        return out + _common_idle(idle, spec)
 
-    # Air-fuel ratio
+    # Air-fuel ratio (petrol)
     afrs = [a for a in map(measured_afr, idle) if a]
     if afrs:
         a = mean(afrs)
@@ -128,15 +168,7 @@ def everyday_metrics(history, engine):
                               "This car has a standard O2 sensor, so the exact ratio can't be "
                               "measured; regular switching means it holds about 14.7 : 1."))
 
-    rpm = _vals(idle, "RPM")
-    out.append(Metric("Idle speed", f"{mean(rpm):.0f} rpm (±{pstdev(rpm):.0f})",
-                      "650–800 rpm, ±25", _judge(mean(rpm), 650, 800, 100)
-                      if pstdev(rpm) <= 25 else WARN))
-    maf = _avg(idle, "MAF")
-    if maf is not None:
-        lo, hi = spec["idle_maf"]
-        out.append(Metric("Air flow at idle", f"{maf:.1f} g/s", f"{lo}–{hi} g/s",
-                          _judge(maf, lo, hi, 0.8)))
+    out += _common_idle(idle, spec)
     adv = _avg(idle, "TIMING_ADVANCE")
     if adv is not None:
         out.append(Metric("Ignition timing at idle", f"{adv:.0f}° (±{pstdev(_vals(idle, 'TIMING_ADVANCE')):.1f})",
@@ -147,12 +179,6 @@ def everyday_metrics(history, engine):
     load = _avg(idle, "ENGINE_LOAD")
     if load is not None:
         out.append(Metric("Engine load at idle", f"{load:.0f} %", "15–35 %", _judge(load, 15, 35, 8)))
-    cool = _avg(idle, "COOLANT_TEMP")
-    out.append(Metric("Coolant temperature", f"{cool:.0f} °C", "85–95 °C", _judge(cool, 85, 97, 5)))
-    volts = _avg(idle, "CONTROL_MODULE_VOLTAGE")
-    if volts is not None:
-        out.append(Metric("Charging voltage", f"{volts:.2f} V", "13.5–14.7 V",
-                          _judge(volts, 13.5, 14.7, 0.4)))
     up, down = _vals(idle, "O2_B1S1"), _vals(idle, "O2_B1S2")
     if len(up) >= 10 and len(down) >= 10 and pstdev(up) > 0.05:
         ratio = pstdev(down) / pstdev(up)
@@ -162,9 +188,36 @@ def everyday_metrics(history, engine):
     return out
 
 
+def _common_idle(idle, spec):
+    """Idle checks that apply to petrol and diesel engines."""
+    out = []
+    rpm = _vals(idle, "RPM")
+    lo, hi = (700, 900) if spec["fuel"] == "diesel" else (650, 850)
+    out.append(Metric("Idle speed", f"{mean(rpm):.0f} rpm (±{pstdev(rpm):.0f})",
+                      f"{lo}–{hi} rpm, ±25", _judge(mean(rpm), lo, hi, 100)
+                      if pstdev(rpm) <= 25 else WARN))
+    maf = _avg(idle, "MAF")
+    if maf is not None and spec.get("idle_maf"):
+        lo, hi = spec["idle_maf"]
+        out.append(Metric("Air flow at idle", f"{maf:.1f} g/s", f"{lo}–{hi} g/s",
+                          _judge(maf, lo, hi, 0.8),
+                          "Typical range for this engine size." if spec.get("custom") else ""))
+    cool = _avg(idle, "COOLANT_TEMP")
+    if cool is not None:
+        out.append(Metric("Coolant temperature", f"{cool:.0f} °C", "85–95 °C",
+                          _judge(cool, 85, 97, 5)))
+    volts = _avg(idle, "CONTROL_MODULE_VOLTAGE")
+    if volts is not None:
+        out.append(Metric("Charging voltage", f"{volts:.2f} V", "13.5–14.7 V",
+                          _judge(volts, 13.5, 14.7, 0.4)))
+    return out
+
+
 def full_throttle_metrics(run, engine):
     """run: readings recorded during the full-throttle test."""
     spec = ENGINES[engine]
+    diesel = spec["fuel"] == "diesel"
+    full_rpm = 4000 if diesel else 5500  # where peak power is reached
     tps = _vals(run, "THROTTLE_POS")
     if not tps:
         return [Metric("Full-throttle test", "no data", "", NONE)]
@@ -179,8 +232,8 @@ def full_throttle_metrics(run, engine):
     out = []
     max_rpm = max(_vals(pull, "RPM"))
     out.append(Metric("Highest rpm reached under full throttle", f"{max_rpm:.0f} rpm",
-                      "5500+ for a full result", GOOD if max_rpm >= 5500 else WARN,
-                      "" if max_rpm >= 5500 else "Power figures below are only up to this rpm."))
+                      f"{full_rpm}+ for a full result", GOOD if max_rpm >= full_rpm else WARN,
+                      "" if max_rpm >= full_rpm else "Power figures below are only up to this rpm."))
     out.append(Metric("Throttle opening", f"{top:.0f} %", "70 %+ (sensor raw value)",
                       GOOD if top >= 70 else WARN,
                       "" if top >= 70 else "Low maximum: check the pedal travel or throttle body."))
@@ -189,11 +242,11 @@ def full_throttle_metrics(run, engine):
     peak_maf = best.get("MAF")
     afr_used = measured_afr(best) or target_afr(best)
     if isinstance(peak_maf, (int, float)):
-        kw = power_kw(peak_maf, afr_used)
+        kw = power_kw(peak_maf, afr_used, spec["fuel"])
         stock_kw = spec["kw"]
         pct = 100 * kw / stock_kw
         verdict = GOOD if pct >= 85 else WARN if pct >= 70 else BAD
-        if max_rpm < 5500:
+        if max_rpm < full_rpm:
             verdict = NONE if pct < 85 else verdict
         out.append(Metric("Estimated peak power (from air flow)",
                           f"{kw:.0f} kW / {kw * 1.36:.0f} PS at {best['RPM']:.0f} rpm",
@@ -202,10 +255,14 @@ def full_throttle_metrics(run, engine):
     ves = [v for v in (volumetric_efficiency(r, spec["litres"]) for r in pull) if v]
     if ves:
         ve = max(ves)
-        out.append(Metric("Breathing (volumetric efficiency)", f"{ve:.0f} %", "80–95 %",
-                          _judge(ve, 80, 98, 8),
+        lo, hi = (95, 220) if spec["turbo"] else (80, 98)
+        out.append(Metric("Breathing (volumetric efficiency)", f"{ve:.0f} %",
+                          "95 %+ (turbo, on boost)" if spec["turbo"] else "80–95 %",
+                          _judge(ve, lo, hi, 8),
                           "How well the cylinders fill with air. Low: blocked air filter, "
                           "dirty MAF, exhaust restriction (blocked catalytic converter)."))
+    if diesel:
+        return out  # diesels have no spark timing or petrol mixture targets
     targets = [a for a in map(target_afr, pull) if a]
     if targets:
         t = mean(targets)
@@ -224,7 +281,11 @@ def full_throttle_metrics(run, engine):
     elif not targets:
         out.append(Metric("Air-fuel ratio at full throttle", "not reported", "12.5–13.2 : 1", NONE,
                           "This car doesn't report the full-throttle mixture over OBD-II."))
+    return out + _timing_metric(pull)
 
+
+def _timing_metric(pull):
+    out = []
     timing = [(r["RPM"], r["TIMING_ADVANCE"]) for r in pull
               if isinstance(r.get("TIMING_ADVANCE"), (int, float))]
     if len(timing) >= 3:

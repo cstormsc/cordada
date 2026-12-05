@@ -2,7 +2,9 @@
 
 Pure logic, no adapter or UI code, so it can be tested on its own.
 Thresholds are typical values for a petrol engine like the Suzuki SX4's
-1.6 (M16A) or 2.0 (J20A); they are guidance, not a verdict.
+1.6 (M16A) or 2.0 (J20A); they are guidance, not a verdict. Pass engine (a spec
+from performance.ENGINES) to scale them to another car, or to skip petrol-only
+checks on a diesel.
 """
 
 from dataclasses import dataclass, field
@@ -98,7 +100,7 @@ for _cyl in range(1, 5):
     CODE_TIPS[f"P030{_cyl}"] = (f"Misfire in cylinder {_cyl}", [
         f"Swap the cylinder {_cyl} coil with a neighbouring one, clear codes, and drive: "
         "if the misfire moves, replace the coil.",
-        f"If it stays, swap the spark plug; check it for cracks or fouling.",
+        "If it stays, swap the spark plug; check it for cracks or fouling.",
         f"If it still stays on cylinder {_cyl}: injector (swap test) or a compression test.",
         "Since you cleaned the injectors, check that this injector's connector and O-ring are seated.",
     ])
@@ -148,9 +150,13 @@ def _avg(history, key, rows=None):
     return mean(v) if v else None
 
 
-def live_findings(history, misfires=None):
+def live_findings(history, misfires=None, engine=None):
     """history: list of dicts {pid name: float or str}, oldest first, about 1 per second.
-    misfires: optional {cylinder: count} from the Mode 06 misfire monitor."""
+    misfires: optional {cylinder: count} from the Mode 06 misfire monitor.
+    engine: optional spec dict (litres, fuel) to scale the air-flow checks."""
+    engine = engine or {}
+    diesel = engine.get("fuel") == "diesel"
+    litres = engine.get("litres", 1.6)
     out = []
     if misfires:
         out += _misfire_findings(misfires)
@@ -308,7 +314,7 @@ def live_findings(history, misfires=None):
                                 "Swap coils and plugs between cylinders to find a weak one."]))
 
         load = _avg(history, "ENGINE_LOAD", idle_recent)
-        if load is not None and load > 40:
+        if load is not None and load > 40 and not diesel:
             out.append(Finding(CHECK, f"High engine load at idle ({load:.0f}%)",
                                "Warm idle load is usually 15–35%.",
                                ["Turn off the A/C and lights and compare.",
@@ -316,14 +322,16 @@ def live_findings(history, misfires=None):
                                 "MAF reading too high."]))
 
         maf = _avg(history, "MAF", idle_recent)
-        if maf is not None and t_idle is not None:
-            if maf < 1.5 and t_idle > 10:
+        if maf is not None and t_idle is not None and not diesel:
+            if maf < litres * 0.94 and t_idle > 10:
                 out.append(Finding(CHECK, f"Air flow reading low ({maf:.1f} g/s at idle)",
                                    "Together with lean trims, the MAF may be under-reading.",
                                    ["Clean the MAF sensor; check for leaks after the sensor."]))
-            elif maf > 6:
+            elif maf > litres * 3.75:
+                lo, hi = engine.get("idle_maf") or (2, 4)
                 out.append(Finding(CHECK, f"Air flow reading high ({maf:.1f} g/s at idle)",
-                                   "Typical warm idle is 2–4 g/s for a 1.6–2.0 L engine.",
+                                   f"Typical warm idle is {lo:g}–{hi:g} g/s for a "
+                                   f"{litres:.1f} L engine.",
                                    ["Check for extra load, then the MAF sensor."]))
 
     # --- O2 sensor ----------------------------------------------------------
@@ -381,15 +389,15 @@ def _num(row, key):
     return isinstance(row.get(key), (int, float))
 
 
-def diagnose(codes, history, misfires=None):
-    findings = code_findings(codes) + live_findings(history, misfires)
+def diagnose(codes, history, misfires=None, engine=None):
+    findings = code_findings(codes) + live_findings(history, misfires, engine)
     if any(f.level in (PROBLEM, CHECK) for f in findings):
         # Something in the data can explain a shake, so don't point at the mounts yet
         findings = [f for f in findings if f.title != HEALTHY_TITLE]
     return sorted(findings, key=lambda f: ORDER[f.level])
 
 
-def report(codes, history, misfires=None):
+def report(codes, history, misfires=None, engine=None):
     lines = ["OBD Scanner report", "=" * 40, ""]
     lines.append("Trouble codes:")
     lines += [f"  {c} ({k}) {d}" for c, k, d in codes] or ["  none"]
@@ -406,7 +414,7 @@ def report(codes, history, misfires=None):
         lines.append("Misfire counts: " + ", ".join(f"cyl {c}: {n}" for c, n in misfires.items()))
         lines.append("")
     lines.append("Findings:")
-    for f in diagnose(codes, history, misfires):
+    for f in diagnose(codes, history, misfires, engine):
         lines.append(f"[{f.level.upper()}] {f.title}")
         lines.append(f"    {f.why}")
         lines += [f"    - {t}" for t in f.tips]
@@ -439,7 +447,21 @@ def _trim(history, rows, need):
     return None if s is None or l is None else s + l
 
 
-def shake_checklist(codes, history, misfires=None):
+PETROL_ONLY = ("Vacuum or air leak", "Low fuel pressure", "Leaking injector",
+               "O2 sensor or fuel control")
+
+
+def shake_checklist(codes, history, misfires=None, engine=None):
+    out = _shake_checklist(codes, history, misfires)
+    if (engine or {}).get("fuel") == "diesel":
+        # these are judged from fuel trims and O2 sensors, which diesels don't have
+        out = [Cause(c.name, c.status, "Petrol-only check: diesels have no fuel trims, so "
+                                       "only trouble codes can point here")
+               if c.status == UNTESTED and c.name.startswith(PETROL_ONLY) else c for c in out]
+    return out
+
+
+def _shake_checklist(codes, history, misfires=None):
     warm = _warm(history)
     idle = [r for r in warm if r["RPM"] < 1100][-60:]
     cruise = [r for r in warm if 2200 <= r["RPM"] <= 3000][-30:]

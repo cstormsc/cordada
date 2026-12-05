@@ -310,6 +310,7 @@ class RealCar:
         self.log.info("OBD Scanner connecting to %s (%s), protocol %s", port, self.kind,
                       protocol or "auto")
         self.c = None
+        self.cylinders = CYLINDERS  # the app sets the chosen car's count after connecting
         self.failures = 0
         self.link = None    # (protocol, header) that worked, to remember for next time
         self.volts = None
@@ -579,7 +580,7 @@ class RealCar:
     def misfires(self):
         """Per-cylinder misfire counts from Mode 06, or None if the car doesn't report them."""
         counts = {}
-        for cyl in range(1, CYLINDERS + 1):
+        for cyl in range(1, self.cylinders + 1):
             try:
                 r = self.c.query(self.obd.commands[f"MONITOR_MISFIRE_CYLINDER_{cyl}"], force=True)
                 test = r.value["MISFIRE_COUNT"] if r.value is not None else None
@@ -748,6 +749,16 @@ class App(tk.Tk):
         ttk.Button(top, text="Save report", command=self._save_report).pack(side="right", padx=6)
         self._refresh_ports()
 
+        car = ttk.Frame(self, padding=(10, 0, 10, 6))
+        car.pack(fill="x")
+        ttk.Label(car, text="Car").pack(side="left")
+        self.engine = ttk.Combobox(car, state="readonly", width=40)
+        self.engine.pack(side="left", padx=(20, 6))
+        self.engine.bind("<<ComboboxSelected>>", self._engine_chosen)
+        self.car_info = ttk.Label(car, foreground=GREY)
+        self.car_info.pack(side="left", padx=6)
+        self._fill_engines(self.settings.get("engine"))
+
         panes = ttk.PanedWindow(self, orient="vertical")
         panes.pack(fill="both", expand=True, padx=10)
 
@@ -867,20 +878,15 @@ class App(tk.Tk):
         f = ttk.Frame(parent, padding=8)
         bar = ttk.Frame(f)
         bar.pack(fill="x", pady=(0, 6))
-        ttk.Label(bar, text="Engine").pack(side="left")
-        self.engine = ttk.Combobox(bar, state="readonly", width=24,
-                                   values=list(performance.ENGINES))
-        self.engine.set(self.settings.get("engine", list(performance.ENGINES)[0]))
-        self.engine.bind("<<ComboboxSelected>>", lambda _e: (self._save_settings(),
-                                                              self._refresh_panels(True)))
-        self.engine.pack(side="left", padx=6)
         self.pull_btn = ttk.Button(bar, text="Start full-throttle test",
                                    command=self._toggle_pull)
-        self.pull_btn.pack(side="left", padx=10)
+        self.pull_btn.pack(side="left")
+        ttk.Label(bar, foreground=GREY, text="Stock values come from the Car chosen at the "
+                  "top.").pack(side="left", padx=10)
         ttk.Label(f, foreground=GREY, wraplength=1000, justify="left", text=(
             "Full-throttle test: only on a safe, closed or legal stretch of road, with a "
             "passenger operating the laptop. Warm engine, 3rd gear, floor it from about "
-            "2000 rpm to about 6000 rpm, then lift off; the test stops by itself."
+            "2000 rpm to near the rev limit, then lift off; the test stops by itself."
         )).pack(fill="x", pady=(0, 6))
 
         self.perf = ttk.Treeview(f, columns=("yours", "stock", "verdict"), show="tree headings")
@@ -969,13 +975,138 @@ class App(tk.Tk):
             f"Trip: {t.distance_km:.1f} km in {mins} min   ·   fuel used {t.fuel_l:.2f} L "
             f"({t.idle_fuel_l:.2f} L while stopped)   ·   engine: {self.engine.get()}"))
         self.eco["tips"].config(text="\n".join(
-            "• " + x for x in economy.tips(t, self.engine.get(), unit, self.history)))
+            "• " + x for x in economy.tips(t, self.engine.get(), unit, self.history,
+                                           self._spec()["fuel"])))
 
     def _load_settings(self):
         try:
-            return json.loads(SETTINGS.read_text())
+            settings = json.loads(SETTINGS.read_text())
         except Exception:
-            return {}
+            settings = {}
+        old = settings.get("engine")
+        settings["engine"] = performance.OLD_NAMES.get(old, old)
+        if settings.get("custom_engine"):
+            try:
+                self._register_custom(settings["custom_engine"])
+            except Exception:
+                settings.pop("custom_engine")
+        return settings
+
+    # ---------- which car ----------
+    def _register_custom(self, c):
+        """Adds the user's own car to the engine list; returns its name."""
+        for name in [n for n, s in performance.ENGINES.items() if s.get("custom")]:
+            del performance.ENGINES[name]
+            economy.STOCK.pop(name, None)
+        name, spec = performance.custom_engine(c)
+        performance.ENGINES[name] = spec
+        if c.get("economy"):
+            economy.STOCK[name] = float(c["economy"])
+        return name
+
+    def _fill_engines(self, choose=None):
+        names = list(performance.ENGINES)
+        self.engine["values"] = names + [performance.OTHER]
+        self.engine.set(choose if choose in names else names[0])
+        self.engine_prev = self.engine.get()
+        self.car_info.config(text=performance.spec_text(self.engine.get()).split(": ", 1)[-1]
+                             + "  ·  stock values, fuel type and cylinder count used by the "
+                               "checks")
+
+    def _spec(self):
+        return performance.ENGINES[self.engine.get()]
+
+    def _engine_chosen(self, _e=None):
+        if self.engine.get() == performance.OTHER:
+            self.engine.set(self.engine_prev)
+            self._car_dialog()
+            return
+        self._engine_changed()
+
+    def _engine_changed(self):
+        self._fill_engines(self.engine.get())
+        if self.car is not None and hasattr(self.car, "cylinders"):
+            self.car.cylinders = self._spec()["cylinders"]
+        self._save_settings()
+        self._refresh_panels(True)
+
+    def _car_dialog(self):
+        c = dict(self.settings.get("custom_engine") or {})
+        win = tk.Toplevel(self)
+        win.title("Other car")
+        win.transient(self)
+        win.resizable(False, False)
+        f = ttk.Frame(win, padding=16)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, wraplength=420, justify="left", text=(
+            "Describe your car so the app compares it with the right stock values. The "
+            "registration document or the owner's manual has these figures.")).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        v = {k: tk.StringVar(value=str(c.get(k, d))) for k, d in (
+            ("name", ""), ("litres", ""), ("power", ""), ("power_unit", "kW"),
+            ("fuel", "petrol"), ("cylinders", "4"), ("economy", ""))}
+        turbo = tk.BooleanVar(value=bool(c.get("turbo")))
+        def cell(i, label, widget_fn, extra=None):
+            """One row: label, then the input with its unit or hint right beside it."""
+            ttk.Label(f, text=label).grid(row=i, column=0, sticky="w", pady=3)
+            box = ttk.Frame(f)
+            box.grid(row=i, column=1, sticky="w", padx=(10, 0))
+            widget_fn(box).pack(side="left")
+            if isinstance(extra, str):
+                ttk.Label(box, text=extra, foreground=GREY).pack(side="left", padx=6)
+            elif extra:
+                extra(box).pack(side="left", padx=6)
+        cell(1, "Name (optional)", lambda b: ttk.Entry(b, textvariable=v["name"], width=26),
+             "e.g. Golf TDI")
+        cell(2, "Engine size", lambda b: ttk.Entry(b, textvariable=v["litres"], width=7),
+             "litres, e.g. 1.8")
+        cell(3, "Power", lambda b: ttk.Entry(b, textvariable=v["power"], width=7),
+             lambda b: ttk.Combobox(b, textvariable=v["power_unit"], width=4,
+                                    state="readonly", values=list(performance.POWER_UNITS)))
+        cell(4, "Fuel", lambda b: ttk.Combobox(b, textvariable=v["fuel"], width=7,
+                                               state="readonly", values=["petrol", "diesel"]))
+        cell(5, "Cylinders", lambda b: ttk.Spinbox(b, textvariable=v["cylinders"], from_=1,
+                                                   to=12, width=5))
+        cell(6, "Turbo", lambda b: ttk.Checkbutton(b, variable=turbo))
+        cell(7, "Official economy", lambda b: ttk.Entry(b, textvariable=v["economy"], width=7),
+             "L/100 km combined (optional)")
+        rows = range(7)
+        err = ttk.Label(f, foreground=RED, wraplength=420)
+        err.grid(row=len(rows) + 1, column=0, columnspan=2, sticky="w")
+
+        def save():
+            try:
+                new = {k: x.get().strip() for k, x in v.items()}
+                new["litres"] = float(new["litres"].replace(",", "."))
+                new["power"] = float(new["power"].replace(",", "."))
+                new["cylinders"] = int(new["cylinders"])
+                new["economy"] = (float(new["economy"].replace(",", "."))
+                                  if new["economy"] else None)
+                if not (0.5 <= new["litres"] <= 8 and 20 <= new["power"] <= 800
+                        and 1 <= new["cylinders"] <= 12):
+                    raise ValueError
+                if new["economy"] is not None and not 2 <= new["economy"] <= 30:
+                    raise ValueError
+            except ValueError:
+                err.config(text="Please enter the engine size in litres (0.5–8), the power "
+                                "(20–800) and the number of cylinders (1–12). Economy, if "
+                                "given, is in litres per 100 km (2–30).")
+                return
+            new["turbo"] = turbo.get()
+            self.settings["custom_engine"] = new
+            name = self._register_custom(new)
+            win.destroy()
+            self.engine.set(name)
+            self._engine_changed()
+        btns = ttk.Frame(f)
+        btns.grid(row=len(rows) + 2, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(btns, text="Cancel", command=win.destroy).pack(side="right")
+        ttk.Button(btns, text="Save", command=save).pack(side="right", padx=6)
+        self.car_save = save  # for tests
+        win.bind("<Return>", lambda _e: save())
+        win.bind("<Escape>", lambda _e: win.destroy())
+        self.car_win = win  # for tests
+        win.after(50, win.grab_set)
 
     def _save_settings(self):
         try:
@@ -1043,14 +1174,16 @@ class App(tk.Tk):
         if self.car is None and not self.history:
             findings = [diagnosis.Finding(
                 diagnosis.INFO, "Not connected",
-                "Plug the adapter in, turn the ignition on, pick the adapter above and press "
-                "Connect. Bluetooth LE adapters appear after “Find Bluetooth LE”. Choose "
+                "Choose your car at the top (“Other car…” if it isn't listed), plug the "
+                "adapter in, turn the ignition on, pick the adapter and press Connect. "
+                "Bluetooth LE adapters appear after “Find Bluetooth LE”. Choose "
                 "“Demo (no car)” to try the app without the car.")]
         else:
-            findings = diagnosis.diagnose(self.codes_data, self.history, self.misfires)
+            findings = diagnosis.diagnose(self.codes_data, self.history, self.misfires,
+                                          self._spec())
         self._render_findings(findings)
         self._render_shake(diagnosis.shake_checklist(self.codes_data, self.history,
-                                                     self.misfires))
+                                                     self.misfires, self._spec()))
         self._render_perf()
         self._render_economy()
 
@@ -1269,6 +1402,8 @@ class App(tk.Tk):
             self.status.set("Connection cancelled.")
             return
         self.car = car
+        if hasattr(car, "cylinders"):
+            car.cylinders = self._spec()["cylinders"]
         if not isinstance(car, DemoCar):
             self.settings["last_port"] = self.port.get()  # preselect it next time
             if car.link:
@@ -1356,7 +1491,7 @@ class App(tk.Tk):
         self._update_live_table(data)
         data["_t"] = time.time()
         self.history.append(data)
-        self.trip.update(data, calibration=self._calibration())
+        self.trip.update(data, calibration=self._calibration(), fuel=self._spec()["fuel"])
         del self.history[:-HISTORY_LEN]
         if self.log_writer:
             self.log_writer.writerow([datetime.now().isoformat(timespec="seconds")]
@@ -1390,15 +1525,18 @@ class App(tk.Tk):
 
     def _report_text(self):
         engine = self.engine.get()
-        lines = [diagnosis.report(self.codes_data, self.history, self.misfires), "",
+        spec = self._spec()
+        lines = [f"Car: {performance.spec_text(engine)}", "",
+                 diagnosis.report(self.codes_data, self.history, self.misfires, spec), "",
                  "Shake check:"]
-        for c in diagnosis.shake_checklist(self.codes_data, self.history, self.misfires):
+        for c in diagnosis.shake_checklist(self.codes_data, self.history, self.misfires, spec):
             lines.append(f"  [{c.status}] {c.name}: {c.evidence}")
         unit, t = self.units.get(), self.trip
         lines += ["", "Fuel economy (this trip):",
                   f"  Average: {economy.fmt(t.average_l100, unit)} over {t.distance_km:.1f} km, "
                   f"{t.fuel_l:.2f} L used ({t.idle_fuel_l:.2f} L idling)"]
-        lines += [f"  - {tip}" for tip in economy.tips(t, engine, unit, self.history)]
+        lines += [f"  - {tip}" for tip in economy.tips(t, engine, unit, self.history,
+                                                       spec["fuel"])]
         lines += ["", f"Performance vs stock ({engine}):"]
         metrics = performance.everyday_metrics(self.history, engine)
         if self.pull_result:

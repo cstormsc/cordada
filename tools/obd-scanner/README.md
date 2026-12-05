@@ -109,3 +109,17 @@ wrong it says what to do: adapter unplugged, used by another program, no
 permission (Linux), engine off, or no protocol answered. If the adapter is
 unplugged or the Bluetooth link drops while connected, the app says so and
 you can simply Connect again.
+
+## Other cars
+
+The app works with any petrol or diesel car with OBD-II (US cars from 1996,
+European petrol cars from 2001, diesels from 2004). Pick your car in the **Car**
+list at the top; if it isn't there, choose **Other car…** and enter the engine
+size, power, fuel, cylinders, turbo, and optionally the official fuel figure.
+The checks then use that car:
+
+- Performance vs stock compares with your engine's power, and scales the idle
+  air-flow range to its size (turbo engines are judged as such).
+- Diesels skip the petrol-only checks (air-fuel ratio, fuel trims, O2 sensors);
+  fuel economy on a diesel needs the car to report its fuel rate.
+- Misfire counts are read for your number of cylinders.

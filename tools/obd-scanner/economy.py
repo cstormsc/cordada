@@ -8,22 +8,25 @@ usually within 5–10%; the calibration setting corrects it after a fill-up.
 import time
 
 DENSITY = 745.0  # grams of petrol per litre
+DIESEL_DENSITY = 832.0
 STOICH = 14.7
 
 UNITS = ["L/100 km", "km/L", "mpg (US)", "mpg (UK)"]
 
-# Approximate official combined ratings, in L/100 km
+# Approximate official combined ratings, in L/100 km (the app adds the user's own car)
 STOCK = {
-    "1.6 M16A VVT (120 PS)": 6.8,
-    "2.0 J20A (150 hp)": 9.4,
+    "Suzuki SX4 1.6 (M16A, 120 PS)": 6.8,
+    "Suzuki SX4 2.0 (J20A, 150 hp)": 9.4,
 }
 
 
-def fuel_lph(row):
+def fuel_lph(row, fuel="petrol"):
     """Fuel flow in litres per hour for one reading, or None if it can't be worked out."""
     rate = row.get("FUEL_RATE")
     if isinstance(rate, (int, float)):
         return float(rate)
+    if fuel == "diesel":
+        return None  # a diesel's air-fuel ratio varies too much to work fuel out from air
     maf = row.get("MAF")
     if not isinstance(maf, (int, float)):
         return None
@@ -86,9 +89,9 @@ class Trip:
         self.instant_lph = None
         self.instant_speed = None
 
-    def update(self, row, t=None, calibration=1.0):
+    def update(self, row, t=None, calibration=1.0, fuel="petrol"):
         t = time.time() if t is None else t
-        lph = fuel_lph(row)
+        lph = fuel_lph(row, fuel)
         speed = row.get("SPEED")
         lph = None if lph is None else lph * calibration
         self.instant_lph = lph
@@ -120,11 +123,14 @@ class Trip:
         return self.fuel_l / self.distance_km * 100
 
 
-def tips(trip, engine, unit, history):
+def tips(trip, engine, unit, history, fuel="petrol"):
     """Short reasons the economy may be worse than stock, from this trip's data."""
     out = []
     avg = trip.average_l100
     stock = STOCK.get(engine)
+    if fuel == "diesel" and trip.instant_lph is None and history:
+        return ["This diesel doesn't report its fuel rate over OBD-II, so fuel use can't be "
+                "measured (it can't be worked out from air flow on a diesel)."]
     if avg is None:
         return ["Drive at least a few hundred metres to get a trip average."]
     if stock and avg > stock * 1.15:
@@ -144,7 +150,7 @@ def tips(trip, engine, unit, history):
                    "If this happens on longer drives, check the thermostat.")
     trims = [r.get("SHORT_FUEL_TRIM_1", 0) + r.get("LONG_FUEL_TRIM_1", 0) for r in history[-120:]
              if isinstance(r.get("LONG_FUEL_TRIM_1"), (int, float))]
-    if trims and sum(trims) / len(trims) < -10:
+    if fuel == "petrol" and trims and sum(trims) / len(trims) < -10:
         out.append("Fuel trims are strongly negative: the engine is getting too much fuel "
                    "(leaking injector, high fuel pressure). See the Shake check tab.")
     return out
