@@ -94,3 +94,18 @@ The first run installs what it needs and adds you to the `dialout` group so the
 app can use a USB adapter; log out and back in once after that. USB adapters
 appear as `/dev/ttyUSB0`; Bluetooth LE adapters are found with
 "Find Bluetooth LE". Saved files go to `~/Documents/OBD Scanner`.
+
+## USB adapters
+
+Plug the adapter in and the app selects it by itself ("Adapter plugged in").
+On a Mac it's listed as `USB: usbserial-…`, on Linux as `USB: ttyUSB0`. If the
+adapter has an HS-CAN / MS-CAN switch, leave it on HS-CAN.
+
+## While connecting
+
+The bar at the bottom shows each step (adapter found, battery voltage, which
+protocol is being tried) and a timer; press Cancel to stop. If something goes
+wrong it says what to do: adapter unplugged, used by another program, no
+permission (Linux), engine off, or no protocol answered. If the adapter is
+unplugged or the Bluetooth link drops while connected, the app says so and
+you can simply Connect again.

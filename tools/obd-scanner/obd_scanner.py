@@ -113,6 +113,27 @@ def serial_ports():
     return sorted(ports, key=lambda p: (not any(h in p.lower() for h in OBD_NAME_HINTS), p))
 
 
+def port_choices():
+    """[(label, device path)] for the Adapter list, e.g. ("USB: ttyUSB0 (FT232R USB UART)",
+    "/dev/ttyUSB0")."""
+    desc = {}
+    try:
+        from serial.tools import list_ports
+        for info in list_ports.comports():
+            d = (info.product or info.description or "").strip()
+            if d and d.lower() != "n/a":
+                desc[info.device] = d
+    except Exception:
+        pass
+    out = []
+    for p in serial_ports():
+        name = p.rsplit("/", 1)[-1].removeprefix("cu.")
+        d = desc.get(p, "")
+        extra = f" ({d})" if d and d.lower() not in name.lower() else ""
+        out.append((f"{port_kind(p)}: {name}{extra}", p))
+    return out
+
+
 def short_fuel_status(value):
     s = value[0] if isinstance(value, tuple) else str(value)
     if s.startswith("Closed loop, using at least"):
@@ -208,98 +229,255 @@ def answered_0100(lines):
     return "4100" in text and "ERROR" not in text and "UNABLE" not in text
 
 
+class Cancelled(Exception):
+    """The user pressed Cancel while connecting."""
+
+
+class ConnectionLost(RuntimeError):
+    """The adapter went away (USB unplugged, Bluetooth dropped) after connecting."""
+
+
+def port_kind(port):
+    """'USB', 'Bluetooth' or 'Bluetooth LE', for messages."""
+    p = port.lower()
+    if p.startswith("ble://"):
+        return "Bluetooth LE"
+    if "usb" in p or "ttyacm" in p:
+        return "USB"
+    return "Bluetooth"
+
+
+def battery_note(volts):
+    """What the battery voltage says about the engine."""
+    if volts is None:
+        return ""
+    if volts >= 13.2:
+        return f"battery {volts:.1f} V, engine running"
+    if volts >= 11.8:
+        return f"battery {volts:.1f} V, engine off"
+    return f"battery {volts:.1f} V, low"
+
+
+def protocol_label(proto, header=None):
+    for p, h, label in SEARCH:
+        if p == proto and h == header:
+            return label
+    return next((k for k, v in PROTOCOLS.items() if v == proto), f"protocol {proto}")
+
+
+def check_serial_port(port):
+    """Turns USB and serial-port problems into clear messages. python-OBD would only
+    say 'no reply' for all of them."""
+    import errno
+    import os
+
+    import serial
+
+    if not os.path.exists(port):
+        raise RuntimeError(f"{port} isn't there any more: the adapter was unplugged. Plug it "
+                           "in, wait 2 seconds, press ↻ and pick it again.")
+    try:
+        s = serial.Serial(port, 38400, timeout=1, exclusive=True)
+        s.close()
+    except (OSError, serial.SerialException) as e:
+        code = getattr(e, "errno", None)
+        text = str(e).lower()
+        if isinstance(e, PermissionError) or code == errno.EACCES or "permission" in text:
+            if sys.platform.startswith("linux"):
+                raise RuntimeError(
+                    f"No permission to use {port}. Run ./run_linux.sh once (it adds you to "
+                    "the 'dialout' group), then log out and back in.") from e
+            raise RuntimeError(f"No permission to use {port}: {e}") from e
+        if code in (errno.EBUSY, errno.EAGAIN) or "busy" in text or "lock" in text:
+            raise RuntimeError(
+                f"Another program is using {port} (another OBD app, a terminal, or an "
+                "earlier copy of this app). Close it and try again.") from e
+        raise RuntimeError(f"Couldn't open {port}: {e}") from e
+
+
 class RealCar:
-    def __init__(self, port, protocol, preferred=None):
+    def __init__(self, port, protocol, preferred=None, label=None, progress=None,
+                 cancel=None):
         import obd
 
-        if port.startswith("ble://"):
-            import obdble  # noqa: F401  (registers the ble:// handler)
-
         self.obd = obd
+        self.port, self.label = port, label or port
+        self.kind = port_kind(port)
+        self.ble = port.startswith("ble://")
+        self._progress = progress or (lambda _msg: None)
+        self._cancel = cancel or threading.Event()
         self.log = start_debug_log()
-        self.log.info("OBD Scanner connecting to %s, protocol %s", port, protocol or "auto")
-        # BLE ignores baud rate; giving one skips python-OBD's slow baud-rate search
-        baud = 38400 if port.startswith("ble://") else None
+        self.log.info("OBD Scanner connecting to %s (%s), protocol %s", port, self.kind,
+                      protocol or "auto")
+        self.c = None
         self.failures = 0
-        self.link = None  # (protocol, header) that worked, to remember for next time
+        self.link = None    # (protocol, header) that worked, to remember for next time
+        self.volts = None
+        self.adapter = ""   # adapter's own name and version, e.g. "ELM327 v1.5"
+        try:
+            self._connect(protocol, preferred)
+        except BaseException:
+            if self.c is not None:
+                self.c.close()
+            raise
+
+    # ---- progress, cancelling, adapter traffic ----
+    def _say(self, msg):
+        self.log.info("Status: %s", msg)
+        self._progress(msg)
+
+    def _check(self):
+        if self._cancel.is_set():
+            self.log.info("Cancelled by the user")
+            raise Cancelled()
+
+    def _wait(self, seconds):
+        if self._cancel.wait(seconds):
+            self._check()
+
+    def _open(self, proto, baud):
+        self._check()
+        self.c = self.obd.OBD(self.port, protocol=proto, baudrate=baud, fast=False, timeout=2)
+        return self.c.status()
+
+    def _raw(self, cmd, delay=None):
+        """Sends one command straight to the adapter and returns its reply lines."""
+        lines = self.c.interface._ELM327__send(cmd.encode(), delay=delay)
+        self.log.info("Raw: %s -> %s", cmd, " | ".join(lines) or "(nothing)")
+        return lines
+
+    def _adapter_info(self):
+        """Reads the adapter's name and the battery voltage (for messages)."""
+        try:
+            name = [x for x in self._raw("ATI") if x.strip() and x.strip() != "ATI"]
+            self.adapter = name[0].strip() if name else ""
+            r = self.c.query(self.obd.commands.ELM_VOLTAGE, force=True)
+            v = r.value
+            self.volts = float(v.magnitude if hasattr(v, "magnitude") else v) if v is not None \
+                else None
+        except Exception as e:
+            self.log.info("Couldn't read adapter info: %s", e)
+        bits = [b for b in (self.adapter, battery_note(self.volts)) if b]
+        return f" ({', '.join(bits)})" if bits else ""
+
+    def _no_adapter_error(self):
+        if self.ble:
+            import obdble.protocol_ble as ble
+            return RuntimeError(f"Couldn't connect to the Bluetooth LE adapter: "
+                                f"{ble.last_error or 'no reply'}.")
+        if self.kind == "USB":
+            return RuntimeError(
+                f"The USB adapter at {self.port} doesn't reply. Unplug it from the car and "
+                "the computer for 10 seconds, plug it back in, and try again. If it has a "
+                "switch, set it to HS-CAN (the normal OBD position).")
+        return RuntimeError(
+            "No reply from the Bluetooth adapter. Check it isn't connected to another device "
+            "(a phone app or another computer), unplug it for 10 seconds, and pick the "
+            "adapter's own name in the list (not Bluetooth-Incoming-Port).")
+
+    def _silent_car_hint(self):
+        if self.volts is not None and self.volts < 13.2:
+            return (f" The battery reads {self.volts:.1f} V, so the engine seems to be off: "
+                    "start it (or turn the ignition fully on) and try again.")
+        return ""
+
+    # ---- connecting ----
+    def _connect(self, protocol, preferred):
+        obd = self.obd
+        if self.ble:
+            import obdble  # noqa: F401  (registers the ble:// handler)
+        else:
+            self._say(f"Opening the {self.kind} adapter ({self.port.rsplit('/', 1)[-1]})…")
+            check_serial_port(self.port)
+        # BLE ignores baud rate; giving one skips python-OBD's slow baud-rate search
+        baud = 38400 if self.ble else None
+        opening = ("Connecting to the Bluetooth LE adapter (finding it can take 20 seconds)"
+                   if self.ble else f"Waking the {self.kind} adapter")
 
         # The way that worked last time, if any: fastest when it still works
-        if preferred:
+        if preferred and tuple(preferred) != (protocol, None):  # else it's tried below anyway
+            proto, header = preferred[0], preferred[1]
+            self._say(f"{opening}, then asking the car the way it answered last time "
+                      f"({protocol_label(proto, header)})…")
             try:
-                self._connect_with(port, baud, *preferred)
+                self._connect_with(baud, proto, header)
                 return
+            except Cancelled:
+                raise
             except RuntimeError as e:
                 self.log.info("Last time's protocol %s didn't work now: %s", preferred, e)
-                time.sleep(3)
+                self._wait(3)
 
         # A chosen protocol "connects" even when the car gives no real answer, so if
         # nothing can be read, try again with auto-detect before giving up.
         attempts = [protocol, None] if protocol else [None]
         for i, attempt in enumerate(attempts):
+            what = protocol_label(attempt) if attempt else "auto-detect"
             if i:
-                time.sleep(3)  # let the adapter finish resetting before reopening it
+                self._say(f"The car didn't answer on {protocol_label(attempts[0])}. "
+                          "Letting the adapter detect the protocol itself…")
+                self._wait(3)  # let the adapter finish resetting before reopening it
+            else:
+                self._say(f"{opening}, then asking the car ({what})…")
             # Cheap adapters can be slow to wake up: give the first contact 3 tries
             for wake in range(3 if i == 0 else 1):
                 if wake:
-                    self.log.info("No reply from the adapter; trying again (%d)", wake + 1)
-                    time.sleep(3)
-                self.c = obd.OBD(port, protocol=attempt, baudrate=baud, fast=False,
-                                 timeout=2)
-                if self.c.status() != obd.OBDStatus.NOT_CONNECTED:
+                    self._say(f"The adapter didn't reply; trying again ({wake + 1} of 3)…")
+                    self._wait(3)
+                if self._open(attempt, baud) != obd.OBDStatus.NOT_CONNECTED:
                     break
                 self.c.close()
-                if port.startswith("ble://"):
+                if self.ble:
                     break  # the BLE layer already scanned and retried
-            if not self.c.is_connected():
-                status = self.c.status()
+            if self.c.status() == obd.OBDStatus.NOT_CONNECTED:
                 self.c.close()
-                if status == obd.OBDStatus.NOT_CONNECTED and i == 0 and \
-                        port.startswith("ble://"):
-                    import obdble.protocol_ble as ble
-                    raise RuntimeError("Couldn't connect to the Bluetooth adapter: "
-                                       f"{ble.last_error or 'no reply'}. Details: {DEBUG_LOG}")
-                if status == obd.OBDStatus.NOT_CONNECTED and i == 0:
-                    raise RuntimeError(
-                        "No reply from the adapter. Check it isn't connected to another "
-                        "device (another computer or a phone app), unplug it for 10 seconds, "
-                        "and pick the adapter's own name in the list (not Bluetooth-Incoming-"
-                        f"Port). Details: {DEBUG_LOG}")
-                self.log.info("Protocol %s: car not connected", attempt or "auto")
+                if i == 0:
+                    raise self._no_adapter_error()
                 continue
+            info = self._adapter_info()
+            if not self.c.is_connected():
+                self.log.info("Protocol %s: car not connected", attempt or "auto")
+                self._say(f"Adapter OK{info}. The car didn't answer on {what}…")
+                self.c.close()
+                continue
+            self._say(f"Adapter OK{info}. Asking the car which readings it offers…")
             self._find_commands()
             if self.cmds:
                 break
             self.log.info("Protocol %s: connected but no data from the car", attempt or "auto")
             self.c.close()
         else:
-            time.sleep(3)
-            self._search_protocols(port, baud)
+            self._wait(3)
+            self._search_protocols(baud)
             return
         self.link = (self.c.interface.protocol_id(), None)
-        self._connected_name(port)
+        self._connected_name()
 
-    def _connected_name(self, port, extra=""):
-        self.name = (f"{port} · {self.c.protocol_name()}{extra} · "
-                     f"{len(self.cmds)} live readings available")
+    def _connected_name(self, extra=""):
+        self.protocol = f"{self.c.protocol_name()}{extra}"
+        self.name = (f"{self.label} · {self.protocol} · "
+                     f"{len(self.cmds)} live readings")
+        if self.volts is not None:
+            self.name += f" · {battery_note(self.volts)}"
+        short = self.c.protocol_name()
+        short = short[short.find("(") + 1:short.rfind(")")] if "(" in short else short
+        self.summary = f"Connected · {self.kind} · {short}"
         self.log.info("Connected: %s; reading %s", self.name, ", ".join(self.cmds))
 
-    def _raw(self, cmd, delay=None):
-        """Sends one command straight to the adapter and returns its reply lines."""
-        lines = self.c.interface._ELM327__send(cmd.encode(), delay=delay)
-        self.log.info("Search: %s -> %s", cmd, " | ".join(lines) or "(nothing)")
-        return lines
-
-    def _search_protocols(self, port, baud):
+    def _search_protocols(self, baud):
         """Tries every protocol and addressing until the engine computer answers."""
         obd = self.obd
         self.log.info("Searching every protocol for the engine computer")
-        self.c = obd.OBD(port, protocol="6", baudrate=baud, fast=False, timeout=2)
-        if self.c.status() == obd.OBDStatus.NOT_CONNECTED:
-            self.c.close()
-            raise RuntimeError(f"The adapter stopped answering. Details: {DEBUG_LOG}")
+        if self._open("6", baud) == obd.OBDStatus.NOT_CONNECTED:
+            raise RuntimeError("The adapter stopped answering.")
         found = None
+        total = len(SEARCH)
         try:
-            for proto, header, label in SEARCH:
+            for n, (proto, header, label) in enumerate(SEARCH, 1):
+                self._check()
+                left = sum(7 if p in "345" else 3 for p, _, _ in SEARCH[n - 1:])
+                self._say(f"The car didn't answer the usual way, so trying every protocol "
+                          f"({n} of {total}): {label}… about {left} s left")
                 for cmd in ("ATD", "ATE0", "ATH1", "ATL0", "ATSP" + proto):
                     self._raw(cmd)
                 if header:
@@ -308,35 +486,47 @@ class RealCar:
                 lines = self._raw("0100", delay=6 if proto in "345" else 1.5)
                 if answered_0100(lines):
                     self.log.info("The engine computer answers on: %s", label)
-                    found = (proto, header, label)
+                    found = (proto, header)
                     break
         finally:
             self.c.close()
         if not found:
             raise RuntimeError(
                 "The adapter works, but the engine computer didn't answer on any protocol "
-                "(CAN, K-line or J1850), with the engine running. Likely causes: the adapter "
-                "can't do K-line (common in cheap Bluetooth LE adapters), the OBD port's "
-                f"data pins aren't wired, or a blown fuse. Details: {DEBUG_LOG}")
-        time.sleep(3)
-        self._connect_with(port, baud, *found)
+                "(CAN, K-line or J1850)." + (self._silent_car_hint() or
+                " Likely causes: the adapter can't talk to cars properly (common in cheap "
+                "clones), or the OBD port's fuse is blown."))
+        self._say(f"Found it: the engine computer answers on {protocol_label(*found)}. "
+                  "Connecting…")
+        self._wait(3)
+        self._connect_with(baud, *found)
 
-    def _connect_with(self, port, baud, proto, header=None, label=""):
+    def _connect_with(self, baud, proto, header=None):
         obd = self.obd
-        self.c = obd.OBD(port, protocol=proto, baudrate=baud, fast=False, timeout=2)
-        if self.c.status() == obd.OBDStatus.NOT_CONNECTED:
+        if self._open(proto, baud) == obd.OBDStatus.NOT_CONNECTED:
             self.c.close()
-            raise RuntimeError(f"No reply from the adapter. Details: {DEBUG_LOG}")
+            raise self._no_adapter_error()
+        info = self._adapter_info()
         if header:
             self._raw("ATSH" + header)
             self._raw("0100", delay=6)  # wake the engine computer with the right address
+        self._say(f"Adapter OK{info}. Checking which readings the car offers…")
         self._find_commands()
         if not self.cmds:
             self.c.close()
-            raise RuntimeError(f"The car didn't answer on protocol {proto}. Details: {DEBUG_LOG}")
+            raise RuntimeError(f"The car didn't answer on {protocol_label(proto, header)}.")
         self.link = (proto, header)
-        self._connected_name(port, f" ({label})" if label else
-                             (" (addressed to the engine computer)" if header else ""))
+        self._connected_name(" (addressed to the engine computer)" if header else "")
+
+    def _check_link(self):
+        """Raises ConnectionLost if the adapter has gone away."""
+        if self.c.status() != self.obd.OBDStatus.NOT_CONNECTED:
+            return
+        if self.kind == "USB":
+            raise ConnectionLost("Lost the USB adapter: the cable came out or the adapter "
+                                 "lost power. Plug it back in and press Connect.")
+        raise ConnectionLost(f"The {self.kind} connection dropped (out of range, or the "
+                             "adapter lost power). Press Connect to reconnect.")
 
     def _find_commands(self):
         from obd import OBDCommand
@@ -374,6 +564,7 @@ class RealCar:
 
     def codes(self):
         """Returns (codes, misfires); codes is None if the car didn't answer."""
+        self._check_link()
         out, answered = [], False
         for kind, cmd in (("Stored", self.obd.commands.GET_DTC),
                           ("Pending", self.obd.commands.GET_CURRENT_DTC)):
@@ -401,9 +592,11 @@ class RealCar:
         return counts
 
     def clear(self):
+        self._check_link()
         self.c.query(self.obd.commands.CLEAR_DTC, force=True)
 
     def live(self, names=POLL):
+        self._check_link()
         data = {}
         for name in names:
             cmd = self.cmds.get(name)
@@ -422,11 +615,12 @@ class RealCar:
                 data[name] = float(v.magnitude)
             elif isinstance(v, (int, float)):
                 data[name] = float(v)
+        self._check_link()
         self.failures = 0 if data else self.failures + 1
         if self.failures >= 5:
             self.failures = 0
-            raise RuntimeError("The car stopped answering (ignition off, or the adapter "
-                               f"lost connection). Details: {DEBUG_LOG}")
+            raise ConnectionLost("The car stopped answering (engine or ignition turned off). "
+                                 "Turn it back on and press Connect.")
         return data
 
     def start_pull(self):
@@ -441,6 +635,7 @@ class DemoCar:
     It idles for 40 s, then holds 2500 rpm for 20 s, and repeats. During the
     full-throttle test it simulates a pull from 2500 to 6200 rpm."""
     name = "Demo data"
+    summary = "Connected · Demo"
 
     def __init__(self):
         self.t0 = time.time()
@@ -507,7 +702,7 @@ class App(tk.Tk):
         super().__init__()
         self.title("OBD Scanner")
         self.geometry("1120x860")
-        self.minsize(900, 700)
+        self.minsize(1040, 700)
 
         self.car = None
         self.live_on = False
@@ -520,6 +715,7 @@ class App(tk.Tk):
         self.pull_result = []
         self.last_diag = 0.0
         self.ports = {}           # label in the dropdown -> URL or device path
+        self.connecting = None    # threading.Event to cancel a connection in progress
         self.trip = economy.Trip()
         self.jobs = queue.Queue()
         self.results = queue.Queue()
@@ -530,6 +726,7 @@ class App(tk.Tk):
         self._refresh_panels()
         threading.Thread(target=self._worker, daemon=True).start()
         self.after(100, self._drain)
+        self.after(3000, self._watch_ports)
         self.protocol("WM_DELETE_WINDOW", self._quit)
 
     # ---------- layout ----------
@@ -537,12 +734,12 @@ class App(tk.Tk):
         top = ttk.Frame(self, padding=10)
         top.pack(fill="x")
         ttk.Label(top, text="Adapter").pack(side="left")
-        self.port = ttk.Combobox(top, state="readonly", width=32)
+        self.port = ttk.Combobox(top, state="readonly", width=28)
         self.port.pack(side="left", padx=(6, 2))
         ttk.Button(top, text="↻", width=3, command=self._refresh_ports).pack(side="left")
         self.scan_btn = ttk.Button(top, text="Find Bluetooth LE", command=self._scan_ble)
         self.scan_btn.pack(side="left", padx=(4, 0))
-        self.proto = ttk.Combobox(top, state="readonly", width=21, values=list(PROTOCOLS))
+        self.proto = ttk.Combobox(top, state="readonly", width=20, values=list(PROTOCOLS))
         self.proto.current(1)
         self.proto.pack(side="left", padx=10)
         self.connect_btn = ttk.Button(top, text="Connect", command=self._toggle_connect)
@@ -607,8 +804,18 @@ class App(tk.Tk):
         tabs.add(self._build_perf(tabs), text="Performance vs stock")
         tabs.add(self._build_economy(tabs), text="Fuel economy")
 
-        self.status = tk.StringVar(value="Not connected")
-        ttk.Label(self, textvariable=self.status, padding=10, anchor="w").pack(fill="x")
+        bar = ttk.Frame(self, padding=(10, 6, 10, 8))
+        bar.pack(fill="x", side="bottom", before=panes)  # always visible, even when small
+        self.conn_dot = tk.Label(bar, text="●", fg=GREY, font=("TkDefaultFont", 14))
+        self.conn_dot.pack(side="left", anchor="n")
+        self.conn_lbl = ttk.Label(bar, text="Not connected", font=("TkDefaultFont", 0, "bold"))
+        self.conn_lbl.pack(side="left", anchor="n", padx=(4, 12), pady=(3, 0))
+        self.status = tk.StringVar(value="Pick your adapter and press Connect.")
+        msg = ttk.Label(bar, textvariable=self.status, anchor="w", justify="left")
+        msg.pack(side="left", fill="x", expand=True, pady=(3, 0))
+        # wrap long messages instead of cutting them off at the window edge
+        bar.bind("<Configure>", lambda e: msg.config(
+            wraplength=max(200, e.width - self.conn_lbl.winfo_width() - 60)))
 
     def _build_shake(self, parent):
         f = ttk.Frame(parent, padding=8)
@@ -784,14 +991,40 @@ class App(tk.Tk):
             self.ports = {k: v for k, v in self.ports.items() if not v.startswith("ble://")}
             for name, addr, _likely in ble:
                 self.ports[f"BLE: {name}"] = f"ble://{addr}"
+        before = {v for v in self.ports.values() if not v.startswith("ble://")}
         self.ports = {k: v for k, v in self.ports.items() if v.startswith("ble://")}
-        self.ports.update({p: p for p in serial_ports()})
+        self.ports.update(dict(port_choices()))
         self.ports[DEMO_PORT] = DEMO_PORT
         labels = list(self.ports)
         self.port["values"] = labels
         last = getattr(self, "settings", {}).get("last_port")
+        by_path = {v: k for k, v in self.ports.items()}
+        last = by_path.get(last, last)  # older versions saved the device path
         if self.port.get() not in labels:
             self.port.set(last if last in labels else labels[0])
+        return [k for k, v in self.ports.items()
+                if v not in before and not v.startswith("ble://") and v != DEMO_PORT]
+
+    def _watch_ports(self):
+        """Notices a USB adapter being plugged in or out while not connected."""
+        if self.car is None and self.connecting is None and str(self.port["state"]) != "disabled":
+            had = set(self.ports.values())
+            new = self._refresh_ports()
+            usb = [n for n in new if self.ports[n] not in had]
+            if usb:
+                self.port.set(usb[0])
+                self._set_conn("idle", "Not connected")
+                self.status.set(f"Adapter plugged in: {usb[0]}. Press Connect.")
+            elif (self.port.get() == DEMO_PORT and had - set(self.ports.values())
+                  and self.conn_lbl.cget("text") == "Not connected"):  # keep error messages
+                self.status.set("The adapter was unplugged.")
+        self.after(3000, self._watch_ports)
+
+    def _set_conn(self, state, text):
+        """Connection indicator: idle (grey), busy (blue), ok (green), error (red)."""
+        colour = {"idle": GREY, "busy": BLUE, "ok": GREEN, "error": RED}[state]
+        self.conn_dot.config(fg=colour)
+        self.conn_lbl.config(text=text)
 
     def _set_connected(self, on):
         state = "normal" if on else "disabled"
@@ -911,8 +1144,23 @@ class App(tk.Tk):
         self.after(50, self._drain)
 
     def _error(self, err):
-        self.status.set(f"Error: {err}")
         self.scan_btn.config(text="Find Bluetooth LE")
+        if isinstance(err, Cancelled):
+            self._connect_finished()
+            self._set_conn("idle", "Not connected")
+            self.status.set("Connection cancelled.")
+            return
+        if self.connecting is not None:  # the connection attempt failed
+            self._connect_finished()
+            self._set_conn("error", "Couldn't connect")
+            self.status.set(f"{err} Details are in debug.log; “Ask Claude…” includes it.")
+            return
+        if isinstance(err, ConnectionLost) and self.car is not None:
+            self._disconnect()
+            self._set_conn("error", "Connection lost")
+            self.status.set(str(err))
+            return
+        self.status.set(f"Error: {err}")
         if self.car is None:
             self._set_connected(False)
         elif self.live_on:  # stop polling so the same error does not repeat
@@ -955,30 +1203,71 @@ class App(tk.Tk):
             self.status.set("No Bluetooth LE devices found. Is the adapter plugged in, with "
                             "the ignition on, and Bluetooth allowed for this app?")
 
+    def _disconnect(self):
+        self.pull = None
+        self.live_var.set(False)
+        self.log_var.set(False)
+        self._toggle_live()
+        self._toggle_log()
+        car, self.car = self.car, None
+        self._run(car.close, lambda _: None)
+        self._set_connected(False)
+        self.pull_btn.config(text="Start full-throttle test")
+
     def _toggle_connect(self):
+        if self.connecting is not None:  # Cancel
+            self.connecting.set()
+            self.connect_btn.config(state="disabled")
+            self.status.set("Cancelling… (finishing the current step, a few seconds)")
+            return
         if self.car:
-            self.pull = None
-            self.live_var.set(False)
-            self.log_var.set(False)
-            self._toggle_live()
-            self._toggle_log()
-            car, self.car = self.car, None
-            self._run(car.close, lambda _: None)
-            self._set_connected(False)
-            self.pull_btn.config(text="Start full-throttle test")
-            self.status.set("Not connected")
+            self._disconnect()
+            self._set_conn("idle", "Not connected")
+            self.status.set("Disconnected.")
             return
         label, protocol = self.port.get(), PROTOCOLS[self.proto.get()]
         port = self.ports.get(label, label)
-        self.connect_btn.config(state="disabled")
-        self.status.set(f"Connecting to {label}… (the first time this can take up to 2 "
-                        "minutes while the app finds how your car talks)")
+        cancel = self.connecting = threading.Event()
+        self.connect_start = time.time()
+        self.connect_btn.config(text="Cancel", state="normal")
+        for w in (self.scan_btn, self.port, self.proto):
+            w.config(state="disabled")
+        self._set_conn("busy", "Connecting…")
+        self.status.set(f"Connecting to {label}…")
+        self._tick_connecting()
         link = self.settings.get("car_link")
         preferred = tuple(link) if link and protocol in (None, "6") else None
+
+        def progress(msg):  # called from the worker thread
+            self.results.put((self._progress, msg, None))
         self._run(lambda: DemoCar() if port == DEMO_PORT
-                  else RealCar(port, protocol, preferred), self._connected)
+                  else RealCar(port, protocol, preferred, label, progress, cancel),
+                  self._connected)
+
+    def _progress(self, msg):
+        if self.connecting is not None and not self.connecting.is_set():
+            self.status.set(msg)
+
+    def _tick_connecting(self):
+        if self.connecting is None:
+            return
+        secs = int(time.time() - self.connect_start)
+        self._set_conn("busy", f"Connecting… {secs} s")
+        self.after(1000, self._tick_connecting)
+
+    def _connect_finished(self):
+        self.connecting = None
+        self._set_connected(False)
 
     def _connected(self, car):
+        cancelled = self.connecting is not None and self.connecting.is_set()
+        self.connecting = None
+        if cancelled:  # finished just as the user pressed Cancel
+            self._run(car.close, lambda _: None)
+            self._set_connected(False)
+            self._set_conn("idle", "Not connected")
+            self.status.set("Connection cancelled.")
+            return
         self.car = car
         if not isinstance(car, DemoCar):
             self.settings["last_port"] = self.port.get()  # preselect it next time
@@ -988,7 +1277,8 @@ class App(tk.Tk):
         self.history, self.pull, self.pull_result = [], None, []
         self.trip.reset()
         self._set_connected(True)
-        self.status.set(f"Connected: {car.name}")
+        self._set_conn("ok", car.summary)
+        self.status.set(f"Connected to {car.name}. Reading trouble codes…")
         self._read_codes()
         self.live_var.set(True)
         self._toggle_live()
@@ -1014,7 +1304,10 @@ class App(tk.Tk):
         else:
             self.misfire_lbl.config(text="Misfire counts: " + "   ".join(
                 f"cyl {c}: {n}" for c, n in misfires.items()))
-        self.status.set(f"{len(codes)} code(s) found" if codes else "No trouble codes")
+        self.status.set((f"{len(codes)} trouble code{'s' * (len(codes) > 1)} found: see "
+                         "the list and the "
+                         "Diagnosis and tips tab." if codes else "No trouble codes stored.")
+                        + " Live data is updating.")
         self._refresh_panels(force=True)
 
     def _clear_codes(self):

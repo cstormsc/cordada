@@ -24,7 +24,7 @@ rm -rf .venv build
 .venv/bin/python -m pip install --quiet --only-binary=:all: obd bleak pyinstaller
 .venv/bin/pyinstaller --noconfirm --clean --windowed --name "OBD Scanner" \
   --osx-bundle-identifier local.obdscanner \
-  --hidden-import obdble.protocol_ble --hidden-import economy --collect-submodules bleak \
+  --hidden-import obdble.protocol_ble --hidden-import economy --hidden-import serial.tools.list_ports --collect-submodules bleak \
   obd_scanner.py
 
 # macOS only lets an app use Bluetooth if it says why; without this it kills the app
