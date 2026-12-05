@@ -94,21 +94,90 @@ CODE_TIPS = {
     "P0506": ("Idle speed lower than expected", ["Clean the throttle body; check for heavy load from the alternator or A/C."]),
     "P0507": ("Idle speed higher than expected", ["Look for a vacuum leak; clean the throttle body."]),
     "P0562": ("System voltage low", ["Test the battery and alternator output (should be 13.5–14.7 V running)."]),
-    "P0700": ("Transmission control fault", ["The gearbox module has its own code; it needs a scanner that reads the TCM."]),
 }
-for _cyl in range(1, 5):
-    CODE_TIPS[f"P030{_cyl}"] = (f"Misfire in cylinder {_cyl}", [
+
+# ---- Transmission codes (automatic gearboxes) ----
+ATF = ("First check the automatic transmission fluid: level (warm engine, running, on level "
+       "ground, per the owner's manual) and condition. Dark, burnt-smelling or low fluid "
+       "causes most gearbox codes.")
+TRANS_GENERIC = [ATF, "If the fluid is fine, the gearbox needs a scanner that reads its own "
+                      "module (Suzuki SDT, Autel, Launch) or an automatic-gearbox specialist."]
+CODE_TIPS.update({
+    "P0700": ("The transmission module reported a fault", [
+        "The gearbox computer stored its own code: look for a code from the Transmission "
+        "module in the list.",
+        "If there isn't one, it's a maker-specific gearbox code: it needs a scanner that reads "
+        "the transmission module (Suzuki SDT, Autel, Launch).", ATF]),
+    "P0705": ("Gear selector (range) sensor circuit", [
+        "Check the range sensor on the side of the gearbox, where the shift cable attaches, "
+        "and its connector.",
+        "A stretched or misadjusted shift cable sets this code; signs are no start in P or N, "
+        "or the wrong gear on the dashboard."]),
+    "P0706": ("Gear selector (range) sensor out of range", [
+        "Adjust the range sensor and shift cable; check the connector for corrosion."]),
+    "P0710": ("Gearbox fluid temperature sensor circuit", [
+        "Check the sensor connector and wiring at the gearbox.", ATF]),
+    "P0711": ("Gearbox fluid temperature sensor range", [
+        "Can be real overheating: check the fluid level and the gearbox cooler lines "
+        "(they run to the radiator, so check them after your radiator job).", ATF]),
+    "P0712": ("Gearbox fluid temperature sensor low", [
+        "Usually a short in the sensor or wiring; check the connector at the gearbox."]),
+    "P0713": ("Gearbox fluid temperature sensor high", [
+        "Usually an open circuit: check the connector at the gearbox and the wiring."]),
+    "P0715": ("Input (turbine) speed sensor", [
+        "Check the sensor connector and wiring; remove the sensor and clean metal debris "
+        "off its tip.", "Causes harsh or erratic shifting until it's fixed."]),
+    "P0720": ("Output speed sensor", [
+        "Check the sensor connector and wiring; clean its tip.",
+        "The speedometer may also jump or drop to zero."]),
+    "P0725": ("Engine speed signal to the gearbox", [
+        "Check the crankshaft sensor signal and wiring; look for an engine code alongside."]),
+    "P0730": ("Gearbox slipping (wrong gear ratio)", [
+        ATF, "If the fluid is fine: a shift solenoid or worn internal clutches; needs an "
+             "automatic-gearbox specialist."]),
+    "P0740": ("Torque converter lock-up circuit", [
+        "Check the gearbox wiring harness and connector to the solenoids."]),
+    "P0741": ("Torque converter lock-up not engaging", [
+        "A classic cause of a shudder at 60–90 km/h on light throttle, like driving over "
+        "rumble strips.",
+        "Change the fluid first (drain and fill with the correct type): old fluid is the most "
+        "common cause.",
+        "If it persists: the lock-up solenoid, then the torque converter itself."]),
+    "P0742": ("Torque converter lock-up stuck on", [
+        "The engine may stall or nearly stall when stopping.",
+        "Usually the lock-up solenoid or a sticking valve; fresh fluid sometimes frees it."]),
+    "P0743": ("Torque converter lock-up solenoid electrical", [
+        "Check the gearbox connector and wiring; the solenoid may need replacing."]),
+    "P0744": ("Torque converter lock-up intermittent", [
+        "Check for a loose connector or chafed wiring at the gearbox.", ATF]),
+    "P0780": ("Shift malfunction", [ATF, "Then the shift solenoids (most gearboxes have a "
+                                         "replaceable solenoid pack)."]),
+    "P0850": ("Park/neutral switch input", [
+        "Check the range sensor and shift cable adjustment."]),
+    "P0894": ("Gearbox component slipping", TRANS_GENERIC),
+})
+for _gear in range(1, 7):
+    CODE_TIPS[f"P073{_gear}"] = (f"Gearbox slipping in gear {_gear}", TRANS_GENERIC)
+for _n, _letter in enumerate("ABCDE"):
+    CODE_TIPS[f"P07{50 + 5 * _n}"] = (f"Shift solenoid {_letter} electrical", [
+        "Check the gearbox connector and wiring; the solenoid may need replacing.", ATF])
+    CODE_TIPS[f"P07{51 + 5 * _n}"] = (f"Shift solenoid {_letter} stuck or not working", [
+        ATF, "Fresh fluid can free a sticking solenoid; otherwise replace the solenoid."])
+for _code in ("P0716", "P0717", "P0721", "P0722"):
+    CODE_TIPS[_code] = CODE_TIPS[_code[:4] + ("5" if _code[3] == "1" else "0")]
+for _cyl in range(1, 13):
+    CODE_TIPS[f"P03{_cyl:02d}"] = (f"Misfire in cylinder {_cyl}", [
         f"Swap the cylinder {_cyl} coil with a neighbouring one, clear codes, and drive: "
         "if the misfire moves, replace the coil.",
         "If it stays, swap the spark plug; check it for cracks or fouling.",
         f"If it still stays on cylinder {_cyl}: injector (swap test) or a compression test.",
         "Since you cleaned the injectors, check that this injector's connector and O-ring are seated.",
     ])
-for _cyl in range(1, 5):
-    CODE_TIPS[f"P020{_cyl}"] = (f"Injector circuit, cylinder {_cyl}", [
+for _cyl in range(1, 13):
+    CODE_TIPS[f"P02{_cyl:02d}"] = (f"Injector circuit, cylinder {_cyl}", [
         "Check the injector connector (easy to leave loose after injector work) and wiring.",
     ])
-    CODE_TIPS[f"P035{_cyl}"] = (f"Ignition coil circuit, cylinder {_cyl}", [
+    CODE_TIPS[f"P03{50 + _cyl}"] = (f"Ignition coil circuit, cylinder {_cyl}", [
         "Check the coil connector and wiring; swap coils to confirm.",
     ])
 
@@ -120,19 +189,29 @@ PREFIX_TIPS = {
 }
 
 
+def is_transmission(code, module=""):
+    return module == "Transmission" or code[:3] in ("P07", "P08", "P09")
+
+
 def code_findings(codes):
-    """codes: list of (code, kind, description)."""
+    """codes: list of (code, kind, description[, module])."""
     out = []
-    for code, kind, desc in codes:
+    for code, kind, desc, *module in codes:
+        module = module[0] if module else ""
         title, tips = CODE_TIPS.get(code, (desc, []))
         if not tips:
-            if len(code) > 1 and code[1] in "123":
-                tips = ["Manufacturer-specific code: look it up for the Suzuki SX4 by number."]
+            if is_transmission(code, module) and code[1] == "0":
+                tips = list(TRANS_GENERIC)
+            elif len(code) > 1 and code[1] in "123":
+                tips = ["Manufacturer-specific code: look it up by number for your car's make."]
+                if is_transmission(code, module):
+                    tips += TRANS_GENERIC[:1]
             else:
                 tips = [PREFIX_TIPS.get(code[:1], "Look this code up by number.")]
         level = PROBLEM if kind == "Stored" else CHECK
-        why = f"{kind} code {code}" + ("" if kind == "Stored" else
-                                       " (seen once, not yet confirmed; no warning light yet)")
+        source = f" from the {module.lower()} module" if module else ""
+        why = f"{kind} code {code}{source}" + (
+            "" if kind == "Stored" else " (seen once, not yet confirmed; no warning light yet)")
         out.append(Finding(level, f"{code}: {title}", why, tips))
     return out
 
@@ -400,7 +479,8 @@ def diagnose(codes, history, misfires=None, engine=None):
 def report(codes, history, misfires=None, engine=None):
     lines = ["OBD Scanner report", "=" * 40, ""]
     lines.append("Trouble codes:")
-    lines += [f"  {c} ({k}) {d}" for c, k, d in codes] or ["  none"]
+    lines += [f"  {c} ({k}{', ' + m[0] if m else ''}) {d}" for c, k, d, *m in codes] \
+        or ["  none"]
     lines.append("")
     if history:
         lines.append(f"Live data averages over the last {min(len(history), 60)} readings:")
@@ -466,7 +546,9 @@ def _shake_checklist(codes, history, misfires=None):
     idle = [r for r in warm if r["RPM"] < 1100][-60:]
     cruise = [r for r in warm if 2200 <= r["RPM"] <= 3000][-30:]
     t_idle, t_cruise = _trim(history, idle, 10), _trim(history, cruise, 8)
-    code_ids = {c for c, _, _ in codes}
+    code_ids = {row[0] for row in codes}
+    trans_codes = sorted({row[0] for row in codes
+                          if is_transmission(row[0], row[3] if len(row) > 3 else "")})
     out = []
 
     # 1. Misfire / weak cylinder
@@ -596,7 +678,20 @@ def _shake_checklist(codes, history, misfires=None):
     else:
         out.append(Cause(name, UNTESTED, "Needs a minute of warm idle"))
 
-    # 9-10. What the computer can't see
+    # 9. Automatic gearbox: torque converter lock-up shudder
+    name = "Torque converter shudder (automatic only)"
+    tcc = [c for c in trans_codes if c in ("P0740", "P0741", "P0742", "P0743", "P0744")]
+    if tcc:
+        out.append(Cause(name, SUSPECT, "Codes: " + ", ".join(tcc)))
+    elif trans_codes:
+        out.append(Cause(name, SUSPECT, "Gearbox codes: " + ", ".join(trans_codes)))
+    else:
+        out.append(Cause(name, MANUAL,
+                         "No gearbox codes. If the shake comes at a steady 60–90 km/h on light "
+                         "throttle and stops when you press harder or lift off, suspect the "
+                         "torque converter: change the gearbox fluid first"))
+
+    # 10-11. What the computer can't see
     out.append(Cause("Engine or gearbox mounts", MANUAL,
                      "Compare the shake in Drive vs Neutral and with A/C on vs off; if it "
                      "changes, the mounts are the likely cause"))

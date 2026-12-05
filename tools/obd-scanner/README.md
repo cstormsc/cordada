@@ -123,3 +123,13 @@ The checks then use that car:
 - Diesels skip the petrol-only checks (air-fuel ratio, fuel trims, O2 sensors);
   fuel economy on a diesel needs the car to report its fuel rate.
 - Misfire counts are read for your number of cylinders.
+
+## Transmission codes
+
+Codes from every module that answers standard OBD-II requests are read, and the
+**Module** column shows where each came from (Engine or Transmission). Automatic
+gearboxes usually report their emissions-related codes (P07xx–P09xx); the app
+gives repair tips for the common ones, and the Shake check includes torque
+converter shudder. Maker-specific gearbox codes and data need a scanner that
+reads the gearbox module itself. On K-line cars that need direct addressing,
+only the engine computer is asked.

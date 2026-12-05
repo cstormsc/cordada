@@ -564,7 +564,9 @@ class RealCar:
                 ECU.ENGINE, True)
 
     def codes(self):
-        """Returns (codes, misfires); codes is None if the car didn't answer."""
+        """Returns (codes, misfires); codes is None if the car didn't answer.
+        Each code is (code, "Stored"/"Pending", description, module), where module is
+        the computer that reported it (Engine, Transmission, ...)."""
         self._check_link()
         out, answered = [], False
         for kind, cmd in (("Stored", self.obd.commands.GET_DTC),
@@ -573,9 +575,48 @@ class RealCar:
             if r.is_null():
                 continue
             answered = True
-            for code, desc in r.value:
-                out.append((code, kind, desc or "Manufacturer-specific code"))
+            for m in r.messages:
+                module = self._module(m)
+                for code, desc in self._decode_dtcs(m):
+                    desc = (desc or "Manufacturer-specific code").replace("OBDResponse",
+                                                                          "Response")
+                    out.append((code, kind, desc, module))
         return (out if answered else None), self.misfires()
+
+    def _can(self):
+        return self.c.interface.protocol_id() in ("6", "7", "8", "9")
+
+    def _decode_dtcs(self, message):
+        """Trouble codes in one module's reply. Done here because python-OBD drops the
+        first code byte of pending codes on K-line and J1850 cars."""
+        from obd.decoders import parse_dtc
+        data = bytes(message.data)
+        # CAN replies carry a count byte after the mode byte; python-OBD adds a fake one
+        # for stored codes (mode 43) on older protocols, but not for pending ones (47)
+        skip = 2 if self._can() or data[:1] == b"\x43" else 1
+        payload = data[skip:]
+        codes = []
+        for i in range(0, len(payload) - 1, 2):
+            dtc = parse_dtc((payload[i], payload[i + 1]))
+            if dtc is not None:
+                codes.append(dtc)
+        return codes
+
+    def _module(self, message):
+        """Which computer sent this reply."""
+        from obd.protocols import ECU
+        if message.ecu == ECU.ENGINE:
+            return "Engine"
+        if message.ecu == ECU.TRANSMISSION:
+            return "Transmission"
+        tx = message.tx_id
+        if tx is None:
+            return "Unknown"
+        if self.c.interface.protocol_id() in ("6", "8"):  # CAN 11-bit: replies from 7E8-7EF
+            return {0: "Engine", 1: "Transmission"}.get(tx, f"Module 7E{8 + tx:X}")
+        # CAN 29-bit and K-line/J1850 use the standard addresses 10 and 18
+        return {0x10: "Engine", 0x11: "Engine", 0x18: "Transmission",
+                0x19: "Transmission"}.get(tx, f"Module {tx:02X}")
 
     def misfires(self):
         """Per-cylinder misfire counts from Mode 06, or None if the car doesn't report them."""
@@ -641,8 +682,10 @@ class DemoCar:
     def __init__(self):
         self.t0 = time.time()
         self.pull_t0 = None
-        self._codes = [("P0171", "Stored", "System Too Lean (Bank 1)"),
-                       ("P0302", "Pending", "Cylinder 2 Misfire Detected")]
+        self._codes = [("P0171", "Stored", "System Too Lean (Bank 1)", "Engine"),
+                       ("P0302", "Pending", "Cylinder 2 Misfire Detected", "Engine"),
+                       ("P0741", "Pending", "Torque Converter Clutch Circuit Performance "
+                        "or Stuck Off", "Transmission")]
 
     def codes(self):
         return list(self._codes), {1: 0, 2: 37, 3: 2, 4: 1}
@@ -770,10 +813,10 @@ class App(tk.Tk):
 
         left = ttk.LabelFrame(upper, text="Trouble codes", padding=8)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
-        self.codes = ttk.Treeview(left, columns=("code", "kind", "desc"), show="headings",
-                                  height=5)
-        for col, text, width in (("code", "Code", 70), ("kind", "Type", 70),
-                                 ("desc", "Description", 260)):
+        self.codes = ttk.Treeview(left, columns=("code", "module", "kind", "desc"),
+                                  show="headings", height=5)
+        for col, text, width in (("code", "Code", 64), ("module", "Module", 100),
+                                 ("kind", "Type", 66), ("desc", "Description", 240)):
             self.codes.heading(col, text=text)
             self.codes.column(col, width=width, stretch=(col == "desc"))
         self.codes.pack(fill="both", expand=True)
@@ -1432,8 +1475,9 @@ class App(tk.Tk):
             return
         self.codes_data, self.misfires = codes, misfires
         self.codes.delete(*self.codes.get_children())
-        for row in codes:
-            self.codes.insert("", "end", values=row)
+        for code, kind, desc, *module in codes:
+            self.codes.insert("", "end", values=(code, module[0] if module else "Engine",
+                                                 kind, desc))
         if misfires is None:
             self.misfire_lbl.config(text="Misfire counts: not reported by this car")
         else:
