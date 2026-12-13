@@ -1,3 +1,4 @@
+import re
 import uuid
 
 from django.conf import settings
@@ -18,6 +19,7 @@ from .models import Consulta
 
 MAX_PREGUNTA = 500
 TURNOS_DE_CONTEXTO = 2  # earlier exchanges sent with a follow-up; more is slower on a CPU
+CITA = re.compile(r"\[\d+\]")  # a real answer cites a passage
 
 
 def _sesion_key(request):
@@ -77,12 +79,17 @@ def _responder(request, pregunta):
             "n": settings.ASISTENTE_LIMITE_DIARIO
         }
 
-    anteriores = [m for m in _mensajes(request) if not m.error][-TURNOS_DE_CONTEXTO:]
-    historial = [(m.pregunta, m.respuesta) for m in anteriores]
-    # A follow-up ("¿y quién lo hace?") also uses the previous question, with less weight.
-    anterior = historial[-1][0] if historial else ""
-
     lista, _no_leidos = fuentes.fuentes(request.client.slug)
+    historial, anterior = [], ""
+    # Only a follow-up ("¿y quién lo hace?") gets the earlier turns. A question that names
+    # its own term starts a new topic: with the earlier turns the model may answer the old
+    # question again. Turns with no cited answer (not found, failures) are left out too.
+    if not fuentes.nombra_un_termino(pregunta, lista):
+        anteriores = [m for m in _mensajes(request) if not m.error and CITA.search(m.respuesta)]
+        historial = [(m.pregunta, m.respuesta) for m in anteriores[-TURNOS_DE_CONTEXTO:]]
+        # The previous question also helps the search, with less weight.
+        anterior = historial[-1][0] if historial else ""
+
     fragmentos = fuentes.buscar(pregunta, lista, contexto=anterior)
     consulta = Consulta(
         usuario=request.user,

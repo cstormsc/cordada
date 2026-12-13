@@ -274,6 +274,15 @@ def nombres_del_termino(titulo):
     return [set(palabras(p)) for p in partes if palabras(p)]
 
 
+def nombra_un_termino(pregunta, lista_fuentes):
+    """True if the question names a defined term in full ("¿y qué es la bitácora?"): it
+    stands on its own, so it is not a follow-up of the previous question."""
+    consulta = set(palabras(pregunta))
+    return any(
+        t <= consulta for fuente in lista_fuentes for t in nombres_del_termino(fuente.titulo)
+    )
+
+
 PUNTAJE_RELATIVO = 0.35  # passages scoring under this share of the best one are left out
 MAX_POR_FUENTE = 2  # passages of one long topic, so it does not crowd out the rest
 PESO_CONTEXTO = 0.3  # words of the previous question help, but never outweigh the new one

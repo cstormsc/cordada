@@ -263,6 +263,24 @@ class TestConversacion:
         ask(client, "¿Y qué es la bitácora?")
         assert "Glosario: Bitácora" in ollama.calls[1]["body"]["messages"][-1]["content"]
 
+    def test_a_question_naming_its_own_term_is_not_a_follow_up(self, client, login_as, ollama):
+        # as reported: after a bitácora question, "¿Qué es un impacto?" was answered
+        # about the bitácora again
+        login_as()
+        ask(client, "¿Qué es la bitácora?")
+        ask(client, "¿Qué es un impacto?")
+        mensajes = ollama.calls[1]["body"]["messages"]
+        assert len(mensajes) == 2  # no earlier turns
+        assert "Glosario: Bitácora" not in mensajes[-1]["content"]
+
+    def test_turns_without_a_cited_answer_are_not_sent(self, client, login_as, ollama):
+        login_as()
+        ollama.state["content"] = modelo_local.NO_ENCONTRADO
+        ask(client, "¿Qué es la ruta?")
+        ollama.state["content"] = "Se cierra con evidencia [1]."
+        ask(client, "¿Y quién la edita?")
+        assert len(ollama.calls[1]["body"]["messages"]) == 2
+
     def test_asks_for_short_marked_answers(self, client, login_as, ollama):
         login_as()
         ask(client, "¿Qué es la ruta?")

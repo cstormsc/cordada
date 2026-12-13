@@ -115,7 +115,7 @@ SECCIONES = [
             ("ticket_flujo", _("Estados de un ticket"), _("Nuevo → en clasificación → validado → (derivado a TI) → resuelto → cerrado. Solo los tickets de categoría Técnico se derivan a TI.")),
             ("ticket_nuevo", _("Nuevo"), _("Registrado; espera que un guía o el equipo de cambio lo tome para clasificarlo.")),
             ("ticket_validado", _("Validado"), _("Categoría confirmada. Los técnicos se derivan a TI; el resto lo resuelve el equipo.")),
-            ("ticket_derivado_ti", _("Derivado a TI"), _("En manos del equipo técnico. Se derivan a TI los tickets técnicos (fallas del sistema) una vez validados; un fallo grave, de inmediato. TI puede devolverlo, con motivo, si no es una falla.")),
+            ("ticket_derivado_ti", _("Derivado a TI"), _("En manos del equipo técnico. Se derivan a TI los tickets técnicos (fallas del sistema) una vez validados. Excepción: un fallo grave se deriva de inmediato, sin esperar la validación, que se hace en paralelo. TI puede devolverlo, con motivo, si no es una falla.")),
             ("fallo_grave", _("Fallo grave"), _("Falla técnica que impide operar. Se deriva a TI de inmediato y se valida en paralelo.")),
             ("recurrente", _("Recurrente"), _("Ticket que repite un caso anterior. Sirve para detectar dudas que vuelven y reforzar la formación.")),
             ("a_mi_tambien", _("A mí también"), _("Quien tiene el mismo problema lo marca en el ticket existente en vez de registrar otro.")),
