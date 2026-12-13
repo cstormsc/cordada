@@ -190,7 +190,7 @@ dato. Lo puede usar cualquier rol que vea la guía.
 Activarlo, en el computador que corre el modelo (64 GB de RAM alcanzan de sobra):
 
 ```sh
-ollama pull qwen3:30b-a3b        # ~18 GB, una vez; más liviano: qwen3:8b
+ollama pull qwen3:30b-a3b-instruct-2507-q4_K_M   # ~18 GB, una vez; sin razonamiento visible
 ollama serve                     # si la app de Ollama no está abierta
 ```
 

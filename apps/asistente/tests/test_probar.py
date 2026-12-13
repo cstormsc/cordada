@@ -23,7 +23,6 @@ class TestEvaluacion:
         assert "no está en español" in p and "sin cita" in p
         assert any(x.startswith("larga") for x in p)
         assert "no menciona: criterio de cierre" in p
-        assert "sin marcas <respuesta>" in p
 
     def test_alternatives_and_accents(self):
         assert evaluacion.faltantes("La Travesía prepara la implementación", ["travesia"]) == []

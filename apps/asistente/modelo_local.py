@@ -18,7 +18,7 @@ Responde siempre en español, aunque la pregunta llegue en otro idioma, usando s
 información de referencia que acompaña cada pregunta.
 
 Formato obligatorio: escribe únicamente la respuesta final, entre <respuesta> y \
-</respuesta>, sin nada antes ni después. Máximo tres frases cortas (unas 60 palabras), \
+</respuesta>, sin nada antes ni después. Máximo dos frases cortas (unas 50 palabras), \
 en texto plano, directo al punto, sin introducciones ni resúmenes. Marca de dónde sale \
 cada dato con su número, por ejemplo [1]. Si la información no alcanza, responde que no lo \
 encuentras en la guía y que consulten al equipo de cambio. No expliques tu razonamiento, \
@@ -30,7 +30,7 @@ RESPUESTA_RESERVADA = (
     "Solo puedo ayudarte con preguntas sobre la guía de campo y los documentos del cliente."
 )
 
-MAX_TOKENS_RESPUESTA = 300  # about three short sentences plus some slack
+MAX_TOKENS_RESPUESTA = 200  # about two short sentences plus some slack
 
 # Reasoning some models write before the answer when they skip the markers.
 _RAZONAMIENTO = re.compile(

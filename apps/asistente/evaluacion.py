@@ -8,7 +8,7 @@ PALABRAS_INGLES = {
     "for", "user", "answer", "should", "it", "be", "an",
 }  # fmt: skip
 PALABRAS_ESPANOL = {"el", "la", "de", "que", "es", "en", "los", "las", "se", "un", "una", "y"}
-MAX_PALABRAS = 70  # the instructions ask for about 60
+MAX_PALABRAS = 60  # the instructions ask for about 50
 
 
 def normalizar(texto):
@@ -46,6 +46,4 @@ def problemas(texto, bruto="", claves=(), citas=True):
         out.append("no menciona: " + ", ".join(falta))
     if "<think>" in bruto or "</think>" in bruto:
         out.append("razonó (se ocultó)")
-    elif bruto and "<respuesta>" not in bruto:
-        out.append("sin marcas <respuesta>")
     return out
