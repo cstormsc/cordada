@@ -56,8 +56,8 @@ CASOS = [
     ("¿Qué es el diagnóstico previo?", "Diagnóstico previo", ["antes|linea base"]),
     ("¿Qué hace el patrocinador?", "Patrocinador", ["vocero|recursos"]),
     ("¿Cómo funciona la cadena de soporte?", "Cadena de soporte", ["capitan"]),
-    ("¿Qué categorías de ticket existen?", "Categorías de ticket", ["tecnic"]),
-    ("¿Qué tipos de evidencia de cierre hay?", "evidencia de cierre", ["formacion|adopcion"]),
+    ("¿Qué categorías de ticket existen?", "Categorías de ticket", ["tecnic", "comunicacion"]),
+    ("¿Qué tipos de evidencia de cierre hay?", "evidencia de cierre", ["formacion", "umbral"]),
     ("¿Qué es un triunfo rápido?", "Triunfos rápidos", ["corto plazo|visible"]),
     ("¿Qué son los campeones del cambio?", "Agentes de cambio", ["capitan|referente"]),
     (

@@ -19,3 +19,15 @@ def lista(acme):
 def test_question_finds_its_source(lista, pregunta, esperado, _claves):
     titulos = [f.titulo for f in fuentes.buscar(pregunta, lista)][:3]
     assert any(esperado in t for t in titulos), titulos
+
+
+@pytest.mark.parametrize(
+    "pregunta, lista_completa",
+    [
+        ("¿Qué categorías de ticket existen?", "Categorías de ticket"),
+        ("¿Qué tipos de evidencia de cierre hay?", "Tipo de evidencia de cierre"),
+    ],
+)
+def test_a_list_question_gets_the_whole_catalog(lista, pregunta, lista_completa):
+    titulos = [f.titulo for f in fuentes.buscar(pregunta, lista)]
+    assert lista_completa in titulos, titulos

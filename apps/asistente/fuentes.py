@@ -84,14 +84,19 @@ def fuentes(client_slug):
             )
 
     # The system catalogs (times, fronts, ticket categories...) and the scales, as on the page.
-    for item in SystemCatalogItem.objects.active():
-        catalogo = SystemCatalog(item.catalog).label
-        texto = f"{item.label} ({catalogo}). {item.help_text}".strip()
-        out.append(
-            Fuente(
-                f"{catalogo}: {item.label}", texto, f"{guia_url}#{anchors.catalogo(item.catalog)}"
-            )
-        )
+    # Each value with its description, plus the whole list in one passage, so
+    # "¿qué categorías de ticket existen?" gets every value and not only four.
+    por_catalogo = {}
+    for item in SystemCatalogItem.objects.active().order_by("catalog", "order", "pk"):
+        por_catalogo.setdefault(item.catalog, []).append(item)
+    for codigo, items in por_catalogo.items():
+        catalogo = str(SystemCatalog(codigo).label)
+        url = f"{guia_url}#{anchors.catalogo(codigo)}"
+        for item in items:
+            texto = f"{item.label} ({catalogo}). {item.help_text}".strip()
+            out.append(Fuente(f"{catalogo}: {item.label}", texto, url))
+        lista = ", ".join(i.label for i in items)
+        out.append(Fuente(catalogo, f"{catalogo} ({len(items)} en total): {lista}.", url))
     for escala in Scale.objects.prefetch_related("levels"):
         niveles = "\n".join(
             f"{n.value} {n.label}: {n.definition}" for n in escala.levels.order_by("value")
