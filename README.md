@@ -198,5 +198,10 @@ En `.env`: `ASISTENTE_OLLAMA_URL=http://host.docker.internal:11434` (Ollama en e
 computador que Docker) o la dirección del computador con Ollama en la red local (ahí, iniciar
 Ollama con `OLLAMA_HOST=0.0.0.0`). Cambiar de modelo: `ASISTENTE_MODELO`. Reiniciar con `make up`.
 
+Las respuestas son cortas (unas tres frases) y solo se muestra la respuesta final: si el
+modelo escribe su razonamiento, se descarta. Con Qwen3 se le pide además no razonar, que es lo
+que más tiempo toma. Si aun así razona (la respuesta tarda mucho o aparece «usó todo el espacio
+razonando» en el historial), usar un modelo sin razonamiento.
+
 Sin GPU cada respuesta tarda de unos segundos a un par de minutos y las preguntas se atienden de
 a una. Sirve para probar con pocas personas a la vez, no para 50 en simultáneo.
