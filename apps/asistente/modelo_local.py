@@ -9,7 +9,7 @@ import re
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from django.conf import settings
 
@@ -40,6 +40,17 @@ _RAZONAMIENTO = re.compile(
 )
 
 
+# What Ollama reports about each answer (durations in nanoseconds).
+METRICAS = (
+    "load_duration",
+    "prompt_eval_count",
+    "prompt_eval_duration",
+    "eval_count",
+    "eval_duration",
+    "done_reason",
+)
+
+
 class NoDisponible(Exception):
     """The local model could not be reached or did not answer."""
 
@@ -49,6 +60,8 @@ class Respuesta:
     texto: str
     modelo: str
     segundos: float
+    bruto: str = ""  # the model's output before cleaning, for diagnosis
+    metricas: dict = field(default_factory=dict)  # Ollama's token counts and timings
 
 
 def configurado():
@@ -148,6 +161,11 @@ def preguntar(pregunta, fragmentos, historial=()) -> Respuesta:
         raise NoDisponible("El modelo local devolvió una respuesta vacía.")
     if revela_instrucciones(texto):
         texto = RESPUESTA_RESERVADA
+    metricas = {k: datos[k] for k in METRICAS if k in datos}
     return Respuesta(
-        texto, datos.get("model", settings.ASISTENTE_MODELO), time.monotonic() - inicio
+        texto,
+        datos.get("model", settings.ASISTENTE_MODELO),
+        time.monotonic() - inicio,
+        bruto,
+        metricas,
     )

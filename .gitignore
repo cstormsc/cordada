@@ -8,3 +8,4 @@ __pycache__/
 /staticfiles/
 /backups/
 .DS_Store
+informe_asistente*.md

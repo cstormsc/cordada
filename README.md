@@ -205,3 +205,15 @@ razonando» en el historial), usar un modelo sin razonamiento.
 
 Sin GPU cada respuesta tarda de unos segundos a un par de minutos y las preguntas se atienden de
 a una. Sirve para probar con pocas personas a la vez, no para 50 en simultáneo.
+
+### Probar el asistente con el modelo real
+
+```bash
+docker compose exec web python manage.py probar_asistente
+```
+
+Hace al modelo las preguntas de `apps/asistente/casos.py` (unas 36; en CPU puede tardar
+media hora o más) y escribe `informe_asistente.md` con cada respuesta, sus problemas
+(idioma, largo, citas, datos que faltan, razonamiento) y los tiempos. Con `--limite 5`
+prueba solo las primeras cinco; con `--modelo otro:modelo` compara otro modelo instalado.
+No guarda consultas ni cuenta para el límite diario.
