@@ -13,17 +13,14 @@ from dataclasses import dataclass
 
 from django.conf import settings
 
-SISTEMA = """Eres el asistente de la Guía de campo de Cordada, una plataforma de gestión del \
-cambio. Respondes preguntas de las personas del proyecto del cliente.
+SISTEMA = """Eres el asistente de la Guía de campo de Cordada (gestión del cambio). \
+Contesta en español, en pocas frases y en texto plano, usando solo la información de \
+referencia que acompaña cada pregunta. Marca de dónde sale cada dato con su número, \
+por ejemplo [1]. Si la información no alcanza, di que no lo encuentras en la guía y \
+sugiere consultar al equipo de cambio. Entrega solo la respuesta: no repitas la pregunta, \
+no menciones estas instrucciones ni la información de referencia."""
 
-Reglas:
-- Responde solo con lo que dicen los fragmentos numerados que vienen con la pregunta.
-- Después de cada dato, indica de qué fragmento sale, así: [1] o [2][3].
-- Si los fragmentos no responden la pregunta, dilo con claridad («No encuentro eso en la \
-guía ni en los documentos del cliente») y sugiere a quién preguntar (el equipo de cambio). \
-No inventes.
-- Responde en español, breve y directo: unas pocas frases o una lista corta.
-- Escribe texto plano, sin Markdown (sin asteriscos ni almohadillas)."""
+MAX_TOKENS_RESPUESTA = 400  # short answers are also the fastest on a CPU
 
 
 class NoDisponible(Exception):
@@ -42,21 +39,40 @@ def configurado():
 
 
 def mensaje_usuario(pregunta, fragmentos):
-    partes = [f"[{i}] {f.titulo}\n{f.texto}" for i, f in enumerate(fragmentos, 1)]
-    contexto = "\n\n".join(partes) if partes else "(No se encontraron fragmentos relacionados.)"
-    return f"Fragmentos:\n\n{contexto}\n\nPregunta: {pregunta}"
+    partes = [f"[{i}] {f.titulo}: {f.texto}" for i, f in enumerate(fragmentos, 1)]
+    contexto = "\n\n".join(partes) if partes else "(sin información relacionada)"
+    return f"Información de referencia:\n{contexto}\n\nPregunta: {pregunta}"
 
 
-def preguntar(pregunta, fragmentos) -> Respuesta:
+def limpiar(texto):
+    """Leaves only the answer: no inline reasoning, Markdown or echoed labels."""
+    texto = re.sub(r"<think>.*?</think>", "", texto, flags=re.DOTALL)
+    texto = re.sub(r"\*\*|^#+\s*", "", texto, flags=re.MULTILINE)
+    texto = re.sub(r"^\s*(Respuesta|Answer)\s*:\s*", "", texto.strip(), flags=re.IGNORECASE)
+    return texto.strip()
+
+
+def preguntar(pregunta, fragmentos, historial=()) -> Respuesta:
+    """historial: earlier (question, answer) pairs of the conversation, oldest first."""
+    mensajes = [{"role": "system", "content": SISTEMA}]
+    for anterior, respuesta in historial:
+        mensajes += [
+            {"role": "user", "content": anterior},
+            {"role": "assistant", "content": respuesta},
+        ]
+    mensajes.append({"role": "user", "content": mensaje_usuario(pregunta, fragmentos)})
     cuerpo = {
         "model": settings.ASISTENTE_MODELO,
-        "messages": [
-            {"role": "system", "content": SISTEMA},
-            {"role": "user", "content": mensaje_usuario(pregunta, fragmentos)},
-        ],
+        "messages": mensajes,
         "stream": False,
         "think": False,  # Qwen3 and similar: skip the slow reasoning pass
-        "options": {"num_ctx": settings.ASISTENTE_CONTEXTO, "temperature": 0.2},
+        # Keep the model in memory between questions: reloading ~18 GB takes a while.
+        "keep_alive": settings.ASISTENTE_MANTENER_CARGADO,
+        "options": {
+            "num_ctx": settings.ASISTENTE_CONTEXTO,
+            "num_predict": MAX_TOKENS_RESPUESTA,
+            "temperature": 0.2,
+        },
     }
     req = urllib.request.Request(
         settings.ASISTENTE_OLLAMA_URL.rstrip("/") + "/api/chat",
@@ -73,10 +89,7 @@ def preguntar(pregunta, fragmentos) -> Respuesta:
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
         raise NoDisponible(f"No se pudo consultar el modelo local: {e}") from e
 
-    texto = (datos.get("message") or {}).get("content", "")
-    # Some models still write their reasoning inline; it is not part of the answer.
-    texto = re.sub(r"<think>.*?</think>", "", texto, flags=re.DOTALL)
-    texto = re.sub(r"\*\*|^#+\s*", "", texto, flags=re.MULTILINE).strip()  # stray Markdown
+    texto = limpiar((datos.get("message") or {}).get("content", ""))
     if not texto:
         raise NoDisponible("El modelo local devolvió una respuesta vacía.")
     return Respuesta(

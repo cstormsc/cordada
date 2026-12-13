@@ -11,6 +11,8 @@ class Consulta(TenantScopedModel):
     usuario = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
+    # Questions of one chat share it; follow-ups get the earlier turns as context.
+    conversacion = models.UUIDField(_("conversación"), null=True, blank=True, db_index=True)
     pregunta = models.TextField(_("pregunta"))
     respuesta = models.TextField(_("respuesta"), blank=True)
     # [{"n": 1, "titulo": ..., "url": ...}] in the order the answer cites them
@@ -24,7 +26,7 @@ class Consulta(TenantScopedModel):
     class Meta(TenantScopedModel.Meta):
         verbose_name = _("consulta al asistente")
         verbose_name_plural = _("consultas al asistente")
-        ordering = ["-fecha"]
+        ordering = ["-fecha", "-pk"]
 
     def __str__(self):
         return self.pregunta[:80]

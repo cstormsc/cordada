@@ -106,6 +106,7 @@ ASISTENTE_MODELO = env("ASISTENTE_MODELO", default="qwen3:30b-a3b")
 ASISTENTE_CONTEXTO = env.int("ASISTENTE_CONTEXTO", default=8192)  # tokens
 ASISTENTE_TIMEOUT = env.int("ASISTENTE_TIMEOUT", default=300)  # seconds; CPU-only is slow
 ASISTENTE_LIMITE_DIARIO = env.int("ASISTENTE_LIMITE_DIARIO", default=30)  # per person
+ASISTENTE_MANTENER_CARGADO = env("ASISTENTE_MANTENER_CARGADO", default="60m")  # Ollama keep_alive
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

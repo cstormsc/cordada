@@ -1,0 +1,16 @@
+{% load i18n asistente %}
+<div class="burbuja burbuja-persona">{% if m %}{{ m.pregunta }}{% else %}{{ pregunta }}{% endif %}</div>
+{% if m and not m.error %}
+  <div class="burbuja burbuja-asistente" id="consulta-{{ m.pk }}">
+    {{ m|con_citas }}
+    {% if m.fuentes %}
+      <details class="small fuentes">
+        <summary>{% translate "Fuentes" %}</summary>
+        <ol>{% for f in m.fuentes %}<li><a href="{{ f.url }}">{{ f.titulo }}</a></li>{% endfor %}</ol>
+      </details>
+    {% endif %}
+    {% include "asistente/_valoracion.html" with consulta=m %}
+  </div>
+{% else %}
+  <div class="burbuja burbuja-asistente burbuja-error">{% if error %}{{ error }}{% else %}{% translate "El asistente no respondió. Intenta de nuevo en un momento." %}{% endif %}</div>
+{% endif %}

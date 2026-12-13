@@ -69,9 +69,16 @@ def fuentes(client_slug):
         Fuente(t.titulo, t.contenido, f"{guia_url}#{t.anchor}")
         for t in Tema.objects.filter(is_active=True)
     ]
+    # One source per term, so "¿qué es…?" retrieves that definition and links straight to it.
     for seccion, items in glosario.SECCIONES:
-        texto = "\n".join(f"{term}: {definition}" for _key, term, definition in items)
-        out.append(Fuente(f"Glosario · {seccion}", texto, f"{guia_url}#glosario"))
+        for key, term, definition in items:
+            out.append(
+                Fuente(
+                    f"Glosario: {term}",
+                    f"{term} ({seccion}): {definition}",
+                    f"{guia_url}#{glosario.anchor(key)}",
+                )
+            )
 
     no_leidos = []
     for doc in Documento.objects.order_by("pk"):

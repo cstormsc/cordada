@@ -59,6 +59,10 @@ def ollama(monkeypatch):
     return type("Ollama", (), {"calls": calls, "state": calls_state})
 
 
+def ask(client, pregunta):
+    return client.post(url("preguntar"), {"pregunta": pregunta}, HTTP_HX_REQUEST="true")
+
+
 def url(name, *args):
     return reverse(f"asistente:{name}", args=["acme", *args])
 
@@ -105,18 +109,15 @@ class TestAccess:
 class TestPreguntar:
     def test_answers_from_the_guide_and_logs_it(self, client, login_as, acme, ollama):
         user = login_as()
-        response = client.post(
-            url("preguntar"),
-            {"pregunta": "¿Cuándo se considera cerrado un impacto?"},
-            HTTP_HX_REQUEST="true",
-        )
-        html = response.content.decode()
-        assert "Se cierra con evidencia [1]." in html
-        assert "Fuentes" in html
+        html = ask(client, "¿Cuándo se considera cerrado un impacto?").content.decode()
+        assert "¿Cuándo se considera cerrado un impacto?" in html  # the question stays in the chat
+        assert "Se cierra con evidencia" in html and "[1]" not in html  # citation is a link
+        assert "<sup><a href=" in html and "Fuentes" in html
 
         body = ollama.calls[0]["body"]
         assert ollama.calls[0]["url"] == f"{OLLAMA}/api/chat"
         assert body["stream"] is False and body["think"] is False
+        assert body["keep_alive"] and body["options"]["num_predict"]
         assert "Cerrado" in body["messages"][1]["content"]  # glossary passage was retrieved
 
         with tenant_context(acme):
@@ -146,13 +147,13 @@ class TestPreguntar:
     def test_strips_inline_reasoning(self, client, login_as, ollama):
         ollama.state["content"] = "<think>hmm</think>## Respuesta **limpia**."
         login_as()
-        html = client.post(url("preguntar"), {"pregunta": "¿Qué es la ruta?"}).content.decode()
+        html = ask(client, "¿Qué es la ruta?").content.decode()
         assert "Respuesta limpia." in html and "hmm" not in html
 
     def test_model_down_is_logged_and_does_not_count(self, client, login_as, acme, ollama):
         ollama.state["fail"] = True
         login_as()
-        html = client.post(url("preguntar"), {"pregunta": "¿Qué es la ruta?"}).content.decode()
+        html = ask(client, "¿Qué es la ruta?").content.decode()
         assert "no respondió" in html
         with tenant_context(acme):
             assert "connection refused" in Consulta.objects.get().error
@@ -165,7 +166,7 @@ class TestPreguntar:
     def test_daily_limit(self, client, login_as, ollama):
         login_as()
         for _ in range(4):
-            response = client.post(url("preguntar"), {"pregunta": "¿Qué es la ruta?"})
+            response = ask(client, "¿Qué es la ruta?")
         assert len(ollama.calls) == 3
         assert "máximo de 3 preguntas" in response.content.decode()
 
@@ -186,6 +187,48 @@ class TestPreguntar:
 
         login_as(Role.GUIA, email="otra@example.com")
         assert client.post(url("valorar", c.pk), {"util": "0"}).status_code == 404
+
+
+class TestConversacion:
+    def test_page_keeps_the_conversation(self, client, login_as, ollama):
+        login_as()
+        response = client.post(url("preguntar"), {"pregunta": "¿Qué es la ruta?"})
+        assert response.status_code == 302  # without htmx: back to the chat
+        ask(client, "¿Y la bitácora?")
+        html = client.get(url("index")).content.decode()
+        assert html.index("¿Qué es la ruta?") < html.index("¿Y la bitácora?")
+
+    def test_follow_up_sends_earlier_turns(self, client, login_as, ollama):
+        login_as()
+        ask(client, "¿Qué es un ticket recurrente?")
+        ask(client, "¿Y quién lo clasifica?")
+        mensajes = ollama.calls[1]["body"]["messages"]
+        assert [m["role"] for m in mensajes] == ["system", "user", "assistant", "user"]
+        assert mensajes[1]["content"] == "¿Qué es un ticket recurrente?"
+        # the follow-up is searched together with the previous question
+        assert "Recurrente" in mensajes[3]["content"]
+
+    def test_new_conversation_starts_empty(self, client, login_as, ollama):
+        login_as()
+        ask(client, "¿Qué es la ruta?")
+        client.post(url("nueva"))
+        assert "¿Qué es la ruta?" not in client.get(url("index")).content.decode()
+        ask(client, "¿Y la bitácora?")
+        assert len(ollama.calls[1]["body"]["messages"]) == 2  # no earlier turns
+
+    def test_answer_cleanup(self):
+        assert modelo_local.limpiar("Respuesta: **Sí**, se cierra.") == "Sí, se cierra."
+
+    def test_citations_link_known_sources_only(self):
+        from apps.asistente.templatetags.asistente import con_citas
+
+        c = Consulta(
+            respuesta="Dato <b>uno</b> [1] y dos [7].",
+            fuentes=[{"n": 1, "titulo": "Glosario", "url": "/g"}],
+        )
+        html = con_citas(c)
+        assert '<sup><a href="/g" title="Glosario">1</a></sup>' in html
+        assert "[7]" not in html and "&lt;b&gt;" in html
 
 
 class TestFuentes:

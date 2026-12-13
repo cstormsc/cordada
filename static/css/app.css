@@ -567,3 +567,18 @@ form.directo label { display: flex; gap: 0.5rem; align-items: flex-start; }
 .escalador-svg .cuerpo { fill: var(--accent); stroke: var(--accent); stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
 .escalador-svg .piolet { stroke-width: 2.2; }
 .escalador-svg .mochila-dibujo { fill: var(--rope); }
+
+/* Field-guide assistant: chat */
+.chat-mensajes { display: flex; flex-direction: column; gap: 0.6rem; max-height: 65vh; overflow-y: auto; padding: 0.25rem; }
+.burbuja { max-width: 85%; padding: 0.6rem 0.9rem; border-radius: 14px; overflow-wrap: anywhere; }
+.burbuja p { margin: 0 0 0.5rem; }
+.burbuja p:last-of-type { margin-bottom: 0; }
+.burbuja-persona { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; white-space: pre-wrap; }
+.burbuja-asistente { align-self: flex-start; background: var(--tint); border-bottom-left-radius: 4px; }
+.burbuja-asistente sup a { text-decoration: none; padding: 0 0.15em; }
+.burbuja-error { background: #fbeaea; color: #7a1f1f; }
+.burbuja-pensando { color: var(--muted); font-style: italic; }
+.burbuja .fuentes { margin-top: 0.4rem; }
+.burbuja .fuentes ol { margin: 0.3rem 0 0; padding-left: 1.3rem; }
+.chat-form { display: flex; gap: 0.5rem; align-items: flex-end; margin: 0.75rem 0 0.4rem; }
+.chat-form textarea { flex: 1; resize: vertical; font: inherit; padding: 0.5rem; border: 1px solid var(--line); border-radius: 8px; }

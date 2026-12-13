@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q
@@ -15,6 +17,25 @@ from . import fuentes, modelo_local
 from .models import Consulta
 
 MAX_PREGUNTA = 500
+TURNOS_DE_CONTEXTO = 2  # earlier exchanges sent with a follow-up; more is slower on a CPU
+
+
+def _sesion_key(request):
+    return f"asistente_conversacion_{request.client.pk}"
+
+
+def _conversacion(request):
+    """The chat on screen, kept in the session until "Nueva conversación"."""
+    key = _sesion_key(request)
+    if key not in request.session:
+        request.session[key] = str(uuid.uuid4())
+    return uuid.UUID(request.session[key])
+
+
+def _mensajes(request):
+    """This person's turns in the current chat, oldest first."""
+    qs = Consulta.objects.filter(usuario=request.user, conversacion=_conversacion(request))
+    return list(qs.order_by("fecha", "pk"))
 
 
 def _usadas_hoy(request):
@@ -28,7 +49,7 @@ def _contexto(request, **extra):
     return {
         "configurado": modelo_local.configurado(),
         "modelo": settings.ASISTENTE_MODELO,
-        "recientes": Consulta.objects.filter(usuario=request.user)[:10],
+        "mensajes": _mensajes(request),
         "no_leidos": no_leidos,
         "limite": settings.ASISTENTE_LIMITE_DIARIO,
         "usadas": _usadas_hoy(request),
@@ -56,14 +77,24 @@ def _responder(request, pregunta):
             "n": settings.ASISTENTE_LIMITE_DIARIO
         }
 
+    anteriores = [m for m in _mensajes(request) if not m.error][-TURNOS_DE_CONTEXTO:]
+    historial = [(m.pregunta, m.respuesta) for m in anteriores]
+    # A follow-up ("¿y quién lo hace?") is searched together with the previous question.
+    busqueda = " ".join([*(p for p, _r in historial[-1:]), pregunta])
+
     lista, _no_leidos = fuentes.fuentes(request.client.slug)
-    fragmentos = fuentes.buscar(pregunta, lista)
-    consulta = Consulta(usuario=request.user, pregunta=pregunta, modelo=settings.ASISTENTE_MODELO)
+    fragmentos = fuentes.buscar(busqueda, lista)
+    consulta = Consulta(
+        usuario=request.user,
+        conversacion=_conversacion(request),
+        pregunta=pregunta,
+        modelo=settings.ASISTENTE_MODELO,
+    )
     consulta.fuentes = [
         {"n": i, "titulo": f.titulo, "url": f.url} for i, f in enumerate(fragmentos, 1)
     ]
     try:
-        r = modelo_local.preguntar(pregunta, fragmentos)
+        r = modelo_local.preguntar(pregunta, fragmentos, historial)
     except modelo_local.NoDisponible as e:
         consulta.error = str(e)
         consulta.save()
@@ -78,10 +109,24 @@ def _responder(request, pregunta):
 def preguntar(request, client_slug):
     pregunta = request.POST.get("pregunta", "").strip()
     consulta, error = _responder(request, pregunta)
-    extra = {"consulta": consulta, "error": error, "pregunta": pregunta if error else ""}
     if request.htmx:
-        return render(request, "asistente/_respuesta.html", extra)
-    return render(request, "asistente/index.html", _contexto(request, **extra))
+        return render(
+            request,
+            "asistente/_mensaje.html",
+            {"m": consulta, "error": error, "pregunta": pregunta},
+        )
+    if error and not consulta:
+        from django.contrib import messages
+
+        messages.error(request, error)
+    return redirect(reverse("asistente:index", args=[client_slug]) + "#ultimo")
+
+
+@client_permission_required(Module.GUIA, Action.VIEW)
+@require_POST
+def nueva(request, client_slug):
+    request.session[_sesion_key(request)] = str(uuid.uuid4())
+    return redirect(reverse("asistente:index", args=[client_slug]))
 
 
 @client_permission_required(Module.GUIA, Action.VIEW)
