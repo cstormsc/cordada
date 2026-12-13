@@ -269,10 +269,12 @@ def nombres_del_termino(titulo):
     return [set(palabras(p)) for p in partes if palabras(p)]
 
 
+PUNTAJE_RELATIVO = 0.35  # passages scoring under this share of the best one are left out
+MAX_POR_FUENTE = 2  # passages of one long topic, so it does not crowd out the rest
 PESO_CONTEXTO = 0.3  # words of the previous question help, but never outweigh the new one
 
 
-def buscar(pregunta, lista_fuentes, k=5, contexto=""):
+def buscar(pregunta, lista_fuentes, k=4, contexto=""):
     """The k passages that best match the question (BM25), best first; none if no word matches.
 
     contexto: the previous question of a follow-up ("¿y quién lo cierra?"). Its words count
@@ -307,4 +309,21 @@ def buscar(pregunta, lista_fuentes, k=5, contexto=""):
         if score > 0:
             puntajes.append((score, i))
     puntajes.sort(key=lambda s: (-s[0], s[1]))
-    return [fragmentos[i] for _score, i in puntajes[:k]]
+    # On a CPU, reading the passages takes most of the answer time (about 40 tokens a
+    # second), and a weak passage invites the model to stray: keep only the close ones.
+    minimo = puntajes[0][0] * PUNTAJE_RELATIVO if puntajes else 0
+    elegidos, por_fuente = [], Counter()
+    for score, i in puntajes:
+        f = fragmentos[i]
+        if score < minimo or por_fuente[f.titulo] >= MAX_POR_FUENTE:
+            continue
+        por_fuente[f.titulo] += 1
+        elegidos.append(f)
+        if len(elegidos) == k:
+            break
+    # A follow-up ("¿y quién lo clasifica?") keeps the passage the previous question
+    # was about, even when the new words alone rank it low.
+    if contexto:
+        previo = [f for f in buscar(contexto, lista_fuentes, k=1) if f not in elegidos]
+        elegidos = elegidos[: k - len(previo)] + previo
+    return elegidos
