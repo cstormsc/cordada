@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Historial del asistente" %} · {{ request.client.name }}{% endblock %}
+{% block content %}
+  <p><a href="{% url 'asistente:index' request.client.slug %}">← {% translate "Asistente" %}</a></p>
+  <h1>{% translate "Historial de consultas" %}</h1>
+  <p class="muted">{% blocktranslate with total=resumen.total utiles=resumen.utiles no_utiles=resumen.no_utiles errores=resumen.errores %}{{ total }} consultas · {{ utiles }} útiles · {{ no_utiles }} no útiles · {{ errores }} con error{% endblocktranslate %}</p>
+  {% if consultas %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>{% translate "Fecha" %}</th><th>{% translate "Persona" %}</th><th>{% translate "Pregunta" %}</th>
+          <th>{% translate "Respuesta" %}</th><th>{% translate "¿Útil?" %}</th><th>{% translate "Segundos" %}</th>
+        </tr></thead>
+        <tbody>
+          {% for c in consultas %}
+            <tr>
+              <td class="nowrap">{{ c.fecha|date:"j M Y, H:i" }}</td>
+              <td>{{ c.usuario.display_name }}</td>
+              <td>{{ c.pregunta }}</td>
+              <td>{% if c.error %}<span class="muted">{% translate "Error" %}: {{ c.error|truncatechars:120 }}</span>{% else %}{{ c.respuesta|truncatechars:300 }}{% endif %}</td>
+              <td>{% if c.util is None %}—{% elif c.util %}{% translate "Sí" %}{% else %}{% translate "No" %}{% endif %}</td>
+              <td>{{ c.segundos|floatformat:0|default:"—" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">{% translate "Todavía no hay consultas." %}</p>
+  {% endif %}
+{% endblock %}

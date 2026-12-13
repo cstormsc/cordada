@@ -1,0 +1,15 @@
+{% load i18n %}
+<div class="row" id="valoracion-{{ consulta.pk }}">
+  {% if consulta.util is None %}
+    <span class="muted small">{% translate "¿Te sirvió?" %}</span>
+    <form method="post" action="{% url 'asistente:valorar' request.client.slug consulta.pk %}"
+          hx-post="{% url 'asistente:valorar' request.client.slug consulta.pk %}"
+          hx-target="#valoracion-{{ consulta.pk }}" hx-swap="outerHTML">
+      {% csrf_token %}
+      <button type="submit" name="util" value="1" class="btn">{% translate "Sí" %}</button>
+      <button type="submit" name="util" value="0" class="btn">{% translate "No" %}</button>
+    </form>
+  {% else %}
+    <span class="muted small">{% translate "Gracias por tu respuesta." %}</span>
+  {% endif %}
+</div>

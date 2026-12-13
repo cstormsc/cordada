@@ -25,5 +25,6 @@ urlpatterns = [
     path("c/<slug:client_slug>/aprendizaje/", include("apps.aprendizaje.urls")),
     path("c/<slug:client_slug>/dashboard/", include("apps.dashboard.urls")),
     path("c/<slug:client_slug>/guia/", include("apps.guia.urls")),
+    path("c/<slug:client_slug>/asistente/", include("apps.asistente.urls")),
     path("health/", views.health, name="health"),
 ]

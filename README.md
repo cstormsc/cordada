@@ -170,3 +170,33 @@ Dependencias con `uv`: editar `pyproject.toml`, luego `make lock && make build`.
   carga manual por Administración y Equipo de cambio.
 - El índice de preparación es provisional (promedio de impactos atendidos, verificación y
   certificación por grupo) hasta que la metodología lo defina.
+
+## Asistente de la guía (prototipo)
+
+`/c/<cliente>/asistente/` (botón «Pregúntale a la guía» en la Guía de campo): responde preguntas
+con la metodología, el glosario y los documentos del cliente de la guía, citando la fuente de cada
+dato. Lo puede usar cualquier rol que vea la guía.
+
+- **Sin costo por pregunta:** usa un modelo que corre en un computador propio con
+  [Ollama](https://ollama.com). Nada se entrena: en cada pregunta se buscan los fragmentos con más
+  palabras en común (`apps/asistente/fuentes.py`) y solo esos van al modelo
+  (`apps/asistente/modelo_local.py`).
+- **Documentos que lee:** PDF con texto, Word, PowerPoint, Excel, CSV y texto. No lee imágenes,
+  PDF escaneados ni enlaces; la página del asistente los lista.
+- **Registro:** cada pregunta, respuesta, fuentes y «¿te sirvió?» quedan en `Consulta`.
+  Administración ve el historial en `/c/<cliente>/asistente/historial/`.
+- **Límite:** `ASISTENTE_LIMITE_DIARIO` preguntas por persona al día (30).
+
+Activarlo, en el computador que corre el modelo (64 GB de RAM alcanzan de sobra):
+
+```sh
+ollama pull qwen3:30b-a3b        # ~18 GB, una vez; más liviano: qwen3:8b
+ollama serve                     # si la app de Ollama no está abierta
+```
+
+En `.env`: `ASISTENTE_OLLAMA_URL=http://host.docker.internal:11434` (Ollama en el mismo
+computador que Docker) o la dirección del computador con Ollama en la red local (ahí, iniciar
+Ollama con `OLLAMA_HOST=0.0.0.0`). Cambiar de modelo: `ASISTENTE_MODELO`. Reiniciar con `make up`.
+
+Sin GPU cada respuesta tarda de unos segundos a un par de minutos y las preguntas se atienden de
+a una. Sirve para probar con pocas personas a la vez, no para 50 en simultáneo.

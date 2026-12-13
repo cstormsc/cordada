@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.aprendizaje",
     "apps.dashboard",
     "apps.guia",
+    "apps.asistente",
     "apps.plataforma",
 ]
 
@@ -98,6 +99,14 @@ CACHES = {
 # Parte B §13, decided October 2026.
 FORMULARIOS_ENLACE_DIAS = env.int("FORMULARIOS_ENLACE_DIAS", default=60)  # from export
 DATA_RETENTION_YEARS = env.int("DATA_RETENTION_YEARS", default=5)  # per-client override
+# Field-guide assistant, answered by a local model through Ollama (no per-question charges).
+# Empty URL turns it off. From Docker on a Mac: http://host.docker.internal:11434
+ASISTENTE_OLLAMA_URL = env("ASISTENTE_OLLAMA_URL", default="")
+ASISTENTE_MODELO = env("ASISTENTE_MODELO", default="qwen3:30b-a3b")
+ASISTENTE_CONTEXTO = env.int("ASISTENTE_CONTEXTO", default=8192)  # tokens
+ASISTENTE_TIMEOUT = env.int("ASISTENTE_TIMEOUT", default=300)  # seconds; CPU-only is slow
+ASISTENTE_LIMITE_DIARIO = env.int("ASISTENTE_LIMITE_DIARIO", default=30)  # per person
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "core.User"

@@ -4,6 +4,7 @@
 {% block content %}
   <p><a href="{% url 'client_home' request.client.slug %}">← {{ request.client.name }}</a></p>
   <h1>{% translate "Guía de campo" %}</h1>
+  <p><a class="btn" href="{% url 'asistente:index' request.client.slug %}">{% translate "Pregúntale a la guía" %}</a></p>
 
   <nav class="panel toc" aria-label="{% translate 'Contenido' %}">
     <ul>

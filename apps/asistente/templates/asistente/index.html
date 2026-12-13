@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Asistente" %} · {{ request.client.name }}{% endblock %}
+{% block content %}
+  <p><a href="{% url 'guia:index' request.client.slug %}">← {% translate "Guía de campo" %}</a></p>
+  <div class="row">
+    <h1>{% translate "Pregúntale a la guía" %}</h1>
+    {% if puede_ver_historial %}<a href="{% url 'asistente:historial' request.client.slug %}">{% translate "Historial de consultas" %}</a>{% endif %}
+  </div>
+  <p class="muted">{% blocktranslate %}Responde con la metodología, el glosario y los documentos del cliente de la guía de campo, e indica de dónde sale cada dato. Puede equivocarse: revisa la fuente antes de decidir.{% endblocktranslate %}</p>
+
+  {% if not configurado %}
+    <div class="panel"><p>{% translate "El asistente no está configurado en este servidor." %}</p></div>
+  {% else %}
+    <form class="panel form" method="post" action="{% url 'asistente:preguntar' request.client.slug %}"
+          hx-post="{% url 'asistente:preguntar' request.client.slug %}" hx-target="#respuesta"
+          hx-indicator="#pensando" hx-disabled-elt="find button">
+      {% csrf_token %}
+      <label for="pregunta">{% translate "Tu pregunta" %}</label>
+      <textarea id="pregunta" name="pregunta" rows="3" maxlength="{{ max_pregunta }}" required
+                placeholder="{% translate 'Por ejemplo: ¿cuándo se considera atendido un impacto?' %}">{{ pregunta }}</textarea>
+      <div class="row">
+        <button type="submit" class="btn">{% translate "Preguntar" %}</button>
+        <span id="pensando" class="htmx-indicator muted">{% translate "Buscando y redactando la respuesta… puede tardar hasta un par de minutos." %}</span>
+        <span class="muted small">{% blocktranslate %}{{ usadas }} de {{ limite }} preguntas hoy{% endblocktranslate %}</span>
+      </div>
+    </form>
+    <div id="respuesta" aria-live="polite">
+      {% if consulta or error %}{% include "asistente/_respuesta.html" %}{% endif %}
+    </div>
+  {% endif %}
+
+  {% if recientes %}
+    <section>
+      <h2>{% translate "Tus preguntas recientes" %}</h2>
+      <ul class="list">
+        {% for c in recientes %}
+          <li>
+            <details>
+              <summary>{{ c.pregunta }} <span class="muted small">· {{ c.fecha|date:"j M, H:i" }}</span></summary>
+              {% if c.error %}<p class="muted">{% translate "Sin respuesta (error)." %}</p>{% else %}{{ c.respuesta|linebreaks }}{% endif %}
+            </details>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if no_leidos %}
+    <section>
+      <h2>{% translate "Documentos que el asistente no lee" %}</h2>
+      <ul class="list">
+        {% for d in no_leidos %}<li>{{ d.titulo }} <span class="muted">· {{ d.motivo }}</span></li>{% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+  <p class="muted small">{% blocktranslate %}Modelo local: {{ modelo }}. Las preguntas y respuestas quedan registradas para mejorar el asistente.{% endblocktranslate %}</p>
+{% endblock %}

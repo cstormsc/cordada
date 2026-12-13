@@ -1,0 +1,254 @@
+import io
+import json
+import zipfile
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
+
+from apps.asistente import fuentes, modelo_local
+from apps.asistente.models import Consulta
+from apps.core.models import Role
+from apps.core.tenancy import tenant_context
+from apps.guia.models import Documento, Tema
+
+pytestmark = pytest.mark.django_db
+
+OLLAMA = "http://ollama.test:11434"
+
+
+@pytest.fixture(autouse=True)
+def configurado(settings):
+    settings.ASISTENTE_OLLAMA_URL = OLLAMA
+    settings.ASISTENTE_LIMITE_DIARIO = 3
+
+
+@pytest.fixture
+def login_as(client, member, acme):
+    def login(role=Role.CAPITAN, email=None):
+        user, _ = member(role, client=acme, email=email or f"{role}@example.com")
+        client.force_login(user)
+        return user
+
+    return login
+
+
+@pytest.fixture
+def ollama(monkeypatch):
+    """Fakes the Ollama server; records each request body."""
+    calls = []
+
+    class FakeResponse(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout):
+        calls.append({"url": req.full_url, "body": json.loads(req.data)})
+        if calls_state.get("fail"):
+            raise OSError("connection refused")
+        content = calls_state.get("content", "Se cierra con evidencia [1].")
+        return FakeResponse(
+            json.dumps({"model": "qwen3:8b", "message": {"content": content}}).encode()
+        )
+
+    calls_state = {}
+    monkeypatch.setattr(modelo_local.urllib.request, "urlopen", urlopen)
+    return type("Ollama", (), {"calls": calls, "state": calls_state})
+
+
+def url(name, *args):
+    return reverse(f"asistente:{name}", args=["acme", *args])
+
+
+def documento(acme, user, nombre, contenido, ext="txt"):
+    with tenant_context(acme):
+        return Documento.objects.create(
+            nombre=nombre,
+            archivo=SimpleUploadedFile(f"{nombre}.{ext}", contenido),
+            subido_por=user,
+        )
+
+
+class TestAccess:
+    @pytest.mark.parametrize("role", list(Role))
+    def test_every_role_with_the_guide_can_ask(self, client, login_as, role):
+        login_as(role)
+        assert client.get(url("index")).status_code == 200
+
+    def test_other_clients_get_404(self, client, member, make_client):
+        user, _ = member(Role.ADMINISTRACION, client=make_client("otro"))
+        client.force_login(user)
+        assert client.get(url("index")).status_code == 404
+
+    def test_history_only_for_administracion(self, client, login_as):
+        login_as(Role.EQUIPO_CAMBIO)
+        assert client.get(url("historial")).status_code == 403
+        login_as(Role.ADMINISTRACION, email="admin@example.com")
+        assert client.get(url("historial")).status_code == 200
+
+    def test_not_configured(self, client, login_as, settings, ollama):
+        settings.ASISTENTE_OLLAMA_URL = ""
+        login_as()
+        assert "no está configurado" in client.get(url("index")).content.decode()
+        client.post(url("preguntar"), {"pregunta": "¿Qué es un impacto?"})
+        assert not ollama.calls and not Consulta.unscoped.exists()
+
+    def test_guide_links_to_the_assistant(self, client, login_as):
+        login_as()
+        html = client.get(reverse("guia:index", args=["acme"])).content.decode()
+        assert url("index") in html
+
+
+class TestPreguntar:
+    def test_answers_from_the_guide_and_logs_it(self, client, login_as, acme, ollama):
+        user = login_as()
+        response = client.post(
+            url("preguntar"),
+            {"pregunta": "¿Cuándo se considera cerrado un impacto?"},
+            HTTP_HX_REQUEST="true",
+        )
+        html = response.content.decode()
+        assert "Se cierra con evidencia [1]." in html
+        assert "Fuentes" in html
+
+        body = ollama.calls[0]["body"]
+        assert ollama.calls[0]["url"] == f"{OLLAMA}/api/chat"
+        assert body["stream"] is False and body["think"] is False
+        assert "Cerrado" in body["messages"][1]["content"]  # glossary passage was retrieved
+
+        with tenant_context(acme):
+            c = Consulta.objects.get()
+        assert c.usuario == user and c.modelo == "qwen3:8b" and c.fuentes
+        assert c.fuentes[0]["n"] == 1
+
+    def test_uses_client_documents(self, client, login_as, acme, ollama):
+        user = login_as()
+        documento(acme, user, "Horario", b"El soporte del sistema nuevo atiende de 8 a 20 horas.")
+        client.post(url("preguntar"), {"pregunta": "¿En qué horario atiende el soporte?"})
+        assert "8 a 20 horas" in ollama.calls[0]["body"]["messages"][1]["content"]
+
+    def test_does_not_see_other_clients_documents(
+        self, client, login_as, acme, member, make_client, ollama
+    ):
+        otro = make_client("otro")
+        intruso, _ = member(Role.ADMINISTRACION, client=otro, email="otro@example.com")
+        documento(otro, intruso, "Secreto", b"La clave del soporte es zanahoria.")
+        login_as()
+        client.post(url("preguntar"), {"pregunta": "¿Cuál es la clave del soporte zanahoria?"})
+        assert (
+            "zanahoria"
+            not in ollama.calls[0]["body"]["messages"][1]["content"].split("Pregunta:")[0]
+        )
+
+    def test_strips_inline_reasoning(self, client, login_as, ollama):
+        ollama.state["content"] = "<think>hmm</think>## Respuesta **limpia**."
+        login_as()
+        html = client.post(url("preguntar"), {"pregunta": "¿Qué es la ruta?"}).content.decode()
+        assert "Respuesta limpia." in html and "hmm" not in html
+
+    def test_model_down_is_logged_and_does_not_count(self, client, login_as, acme, ollama):
+        ollama.state["fail"] = True
+        login_as()
+        html = client.post(url("preguntar"), {"pregunta": "¿Qué es la ruta?"}).content.decode()
+        assert "no respondió" in html
+        with tenant_context(acme):
+            assert "connection refused" in Consulta.objects.get().error
+
+        ollama.state["fail"] = False
+        for _ in range(3):
+            client.post(url("preguntar"), {"pregunta": "¿Qué es la ruta?"})
+        assert len(ollama.calls) == 4  # the failed one did not use up the daily limit
+
+    def test_daily_limit(self, client, login_as, ollama):
+        login_as()
+        for _ in range(4):
+            response = client.post(url("preguntar"), {"pregunta": "¿Qué es la ruta?"})
+        assert len(ollama.calls) == 3
+        assert "máximo de 3 preguntas" in response.content.decode()
+
+    def test_empty_and_long_questions(self, client, login_as, ollama):
+        login_as()
+        client.post(url("preguntar"), {"pregunta": "   "})
+        client.post(url("preguntar"), {"pregunta": "x" * 501})
+        assert not ollama.calls
+
+    def test_rate_own_answer_only(self, client, login_as, acme, ollama):
+        login_as()
+        client.post(url("preguntar"), {"pregunta": "¿Qué es la ruta?"})
+        with tenant_context(acme):
+            c = Consulta.objects.get()
+        client.post(url("valorar", c.pk), {"util": "1"})
+        c.refresh_from_db()
+        assert c.util is True
+
+        login_as(Role.GUIA, email="otra@example.com")
+        assert client.post(url("valorar", c.pk), {"util": "0"}).status_code == 404
+
+
+class TestFuentes:
+    def test_retrieval_prefers_matching_passages(self):
+        lista = [
+            fuentes.Fuente("Cocina", "La receta lleva harina y huevos.", "/a"),
+            fuentes.Fuente("Soporte", "El soporte técnico atiende tickets de TI.", "/b"),
+        ]
+        top = fuentes.buscar("¿Quién atiende los tickets técnicos?", lista)
+        assert top[0].titulo == "Soporte"
+        assert len(top) == 1  # no shared words, no passage
+
+    def test_accents_and_case_do_not_matter(self):
+        lista = [fuentes.Fuente("Bitácora", "La BITÁCORA registra tickets.", "/b")]
+        assert fuentes.buscar("bitacora", lista)
+
+    def test_long_text_is_split_with_overlap(self):
+        texto = "\n".join(f"Párrafo {i} " + "palabra " * 40 for i in range(20))
+        partes = fuentes.fragmentar(fuentes.Fuente("Largo", texto, "/x"))
+        assert len(partes) > 3
+        assert all(len(p.texto) <= fuentes.FRAGMENTO_CHARS for p in partes)
+
+    def test_reads_office_files(self):
+        docx = io.BytesIO()
+        with zipfile.ZipFile(docx, "w") as z:
+            z.writestr(
+                "word/document.xml",
+                "<w:document><w:body><w:p><w:r><w:t>Hola</w:t></w:r>"
+                '<w:r><w:t xml:space="preserve"> mundo &amp; más</w:t></w:r></w:p>'
+                "<w:p><w:r><w:t>Segunda</w:t></w:r></w:p></w:body></w:document>",
+            )
+        assert fuentes.extraer_texto(docx.getvalue(), "docx") == "Hola mundo & más\nSegunda"
+
+        pptx = io.BytesIO()
+        with zipfile.ZipFile(pptx, "w") as z:
+            z.writestr("ppt/slides/slide2.xml", "<p:sld><a:p><a:t>Dos</a:t></a:p></p:sld>")
+            z.writestr("ppt/slides/slide10.xml", "<p:sld><a:p><a:t>Diez</a:t></a:p></p:sld>")
+            z.writestr("ppt/slides/slide1.xml", "<p:sld><a:p><a:t>Uno</a:t></a:p></p:sld>")
+        assert fuentes.extraer_texto(pptx.getvalue(), "pptx").split() == ["Uno", "Dos", "Diez"]
+
+    def test_reads_excel(self):
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        wb.active.append(["Sucursal", "Fecha"])
+        wb.active.append(["Centro", "lunes"])
+        data = io.BytesIO()
+        wb.save(data)
+        assert "Centro | lunes" in fuentes.extraer_texto(data.getvalue(), "xlsx")
+
+    def test_lists_what_it_cannot_read(self, login_as, acme):
+        user = login_as()
+        with tenant_context(acme):
+            Documento.objects.create(nombre="Sitio", url="https://example.com", subido_por=user)
+        documento(acme, user, "Foto", b"\x89PNG", ext="png")
+        documento(acme, user, "Roto", b"no es un pdf", ext="pdf")
+        with tenant_context(acme):
+            _lista, no_leidos = fuentes.fuentes("acme")
+        assert {d.titulo for d in no_leidos} == {"Sitio", "Foto", "Roto"}
+
+    def test_includes_active_topics_only(self, acme):
+        Tema.objects.create(slug="oculto", titulo="Oculto", contenido="x", is_active=False)
+        with tenant_context(acme):
+            titulos = {f.titulo for f in fuentes.fuentes("acme")[0]}
+        assert "Oculto" not in titulos
+        assert any(t.startswith("Glosario") for t in titulos)

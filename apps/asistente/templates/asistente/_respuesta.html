@@ -1,0 +1,18 @@
+{% load i18n %}
+{% if error and not consulta.respuesta %}
+  <div class="panel"><p class="msg msg-error">{{ error }}</p></div>
+{% elif consulta %}
+  <article class="panel">
+    <p class="muted">{{ consulta.pregunta }}</p>
+    {{ consulta.respuesta|linebreaks }}
+    {% if consulta.fuentes %}
+      <h3>{% translate "Fuentes" %}</h3>
+      <ol class="small">
+        {% for f in consulta.fuentes %}<li><a href="{{ f.url }}">{{ f.titulo }}</a></li>{% endfor %}
+      </ol>
+    {% else %}
+      <p class="muted small">{% translate "No se encontraron fragmentos relacionados en la guía." %}</p>
+    {% endif %}
+    {% include "asistente/_valoracion.html" %}
+  </article>
+{% endif %}
