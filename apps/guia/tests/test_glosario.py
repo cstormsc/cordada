@@ -88,7 +88,8 @@ def test_change_management_concepts_with_sources(client, member, acme):
         "Modelos, diagnóstico y ejecución",
     ]:
         assert seccion in html
-    assert 'id="glosario-adkar"' in html and "Reinforcement (refuerzo)" in html
+    assert 'id="glosario-etapas_adopcion"' in html and 'id="glosario-adkar"' not in html
+    assert 'id="glosario-resistencia"' not in html
     assert 'href="https://lectera.com/info/es/articles/gestion-del-cambio"' in html
     assert "translate.google.com" not in html
 

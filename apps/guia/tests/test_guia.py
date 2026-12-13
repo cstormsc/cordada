@@ -78,7 +78,8 @@ class TestContent:
         assert 'id="tema-que-es-un-impacto"' in html
         assert html.index('id="tema-que-es-un-impacto"') < html.index('id="tema-matriz"')
         assert "En la estructura y cultura" in html
-        assert "10 aspectos del impacto del cambio (Prosci)" in html
+        assert "los aspectos del trabajo que puede tocar" in html
+        assert "Mentalidad" not in html and "estrés" not in html
         assert 'href="https://www.prosci.com/es/blog/definir-el-impacto-del-cambio"' in html
 
     def test_priority_matrix_matches_parte_b(self, client, login_as):
@@ -235,3 +236,12 @@ def test_the_closing_criterion_is_set_at_evaluation():
     textos = " ".join(Tema.objects.values_list("contenido", flat=True))
     assert "se define al evaluar el impacto" in textos
     assert "se define al registrar el impacto" not in textos
+
+
+@pytest.mark.django_db
+def test_the_sponsor_is_defined_once_and_the_old_glossary_topic_is_gone():
+    from apps.guia.models import Tema
+
+    assert not Tema.objects.filter(slug="glosario").exists()
+    figuras = Tema.objects.get(slug="figuras").contenido
+    assert "Patrocinador (Sponsor)" in figuras and "Perfil: de negocio" not in figuras

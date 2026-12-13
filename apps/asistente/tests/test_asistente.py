@@ -343,7 +343,7 @@ class TestFuentes:
             lista, _ = fuentes.fuentes("acme")
         top = fuentes.buscar("¿Qué abarca el impacto del cambio en las personas?", lista)
         assert "¿Qué es un impacto?" in [f.titulo for f in top]
-        top = fuentes.buscar("¿Cuáles son los 10 aspectos del impacto del cambio?", lista)
+        top = fuentes.buscar("¿Qué aspectos del trabajo puede tocar un impacto?", lista)
         assert any("Compensación" in f.texto for f in top)
 
     @pytest.mark.parametrize(
@@ -352,7 +352,10 @@ class TestFuentes:
             ("¿Qué es la gestión del cambio?", "Glosario: Gestión del cambio (Change Management)"),
             ("¿Qué hace un campeón?", "Glosario: Agentes de cambio / Campeones"),
             ("¿Qué son los quick wins?", "Glosario: Triunfos rápidos (Quick wins)"),
-            ("Explícame ADKAR", "Glosario: ADKAR"),
+            (
+                "Explícame las etapas de la adopción individual",
+                "Glosario: Etapas de la adopción individual",
+            ),
         ],
     )
     def test_terms_are_found_by_any_of_their_names(self, acme, pregunta, termino):

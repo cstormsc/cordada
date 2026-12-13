@@ -17,13 +17,13 @@ SECCIONES = [
             ("estado_actual", _("Estado actual"), _("Situación de partida de la organización antes del cambio (procesos, herramientas, roles, cultura y hábitos). El diagnóstico previo la mide como línea base.")),
             ("estado_futuro", _("Estado futuro"), _("Objetivo o nueva forma de operar que se busca alcanzar una vez implementado el cambio.")),
             ("adopcion", _("Adopción"), _("Grado en que las personas incorporan de forma habitual las nuevas prácticas, herramientas o procesos en su día a día. Es el tercer nivel de medición (¿cambió lo que hacen?) y se mide en Legado.")),
-            ("resistencia", _("Resistencia al cambio"), _("Reacción natural de rechazo, duda o inercia frente a lo nuevo, muchas veces vinculada a falta de claridad, temor o pérdida de control. El diagnóstico previo mide la resistencia emocional; la escala de resistencia esperada está por definir.")),
         ],
     ),
     (
         _("El marco Cordada"),
         [
             ("cordada", _("Cordada"), _("Nombre del marco, con el lema «nadie sube solo»: una cordada es el grupo de escaladores unidos por una misma cuerda. También alude a la cadena de apoyo entre capitanes, guías y equipo de cambio.")),
+            ("guia_campo", _("Guía de campo"), _("El material de la metodología en la plataforma: los temas del marco y este glosario. Junto con la Ruta y la Bitácora es uno de los instrumentos de la plataforma.")),
             ("personas_impactadas", _("Personas impactadas"), _("Quienes reciben el cambio. Es el término general del marco; en el acompañamiento técnico también se les llama usuarios.")),
             ("frentes", _("Frentes"), _("Las cuatro líneas de trabajo, siempre presentes en todos los proyectos: identificación de impactos, comunicación, movilización y formación. Cambia la profundidad según el proyecto, no la estructura.")),
             ("regla_decision", _("Regla de decisión entre frentes"), _("Si solo hay que informar, es comunicación. Si las personas deben participar, probar o validar, es movilización. Si hay una brecha de conocimiento o habilidad técnica, es formación.")),
@@ -32,7 +32,7 @@ SECCIONES = [
             ("revision_salida", _("Revisión de salida a producción"), _("Ceremonia al final de la Travesía: el patrocinador, con el director del proyecto, decide con el índice de preparación sobre la mesa si se sale, se sale con condiciones o se aplaza.")),
             ("acompanamiento", _("Acompañamiento"), _("Función de movilización que atiende a las personas durante la salida a producción, a través de la cadena de soporte.")),
             ("cadena_soporte", _("Cadena de soporte"), _("El capitán es el primer contacto, el guía es la fuente de conocimiento, el equipo de cambio clasifica y da seguimiento, y TI atiende los fallos técnicos. Los impactos P1 llegan al patrocinador sin pasar por toda la cadena.")),
-            ("diagnostico_previo", _("Diagnóstico previo (línea base)"), _("Mide el estado antes del cambio, incluida la resistencia emocional. Se aplica al inicio de Horizonte, antes de lanzar los mensajes. Qué mide, a quién se aplica y si es anónimo está por definir.")),
+            ("diagnostico_previo", _("Diagnóstico previo (línea base)"), _("Mide el estado antes del cambio. Se aplica al inicio de Horizonte, antes de lanzar los mensajes. Qué mide, a quién se aplica y si es anónimo está por definir.")),
             ("diagnostico_posterior", _("Diagnóstico posterior"), _("Se repite en Legado para comparar con la línea base del diagnóstico previo.")),
             ("niveles_medicion", _("Niveles de medición"), _("Ejecución (¿hicimos lo planificado?), respuesta (¿la gente reaccionó?), adopción (¿cambió lo que hacen?) y resultados (¿se lograron los beneficios del proyecto?).")),
             ("salida_equipo", _("Salida del equipo de cambio"), _("Ocurre cuando el cambio ya se ejecutó y se mide la aceptación. Se apoya en la adopción sostenida, el diagnóstico posterior y el estado de la matriz y la Bitácora (sin impactos críticos abiertos y con los tickets en descenso). Se presenta al patrocinador en la sesión de cierre final.")),
@@ -41,7 +41,7 @@ SECCIONES = [
     (
         _("Actores y roles clave"),
         [
-            ("patrocinador", _("Patrocinador (Sponsor)"), _("Líder de negocio con autoridad e influencia que respalda visiblemente el cambio: es su vocero, aprueba recursos y ayuda a destrabar decisiones. Es único o, si hay varios, uno es el principal. En la plataforma participa con el rol Patrocinador y PMO.")),
+            ("patrocinador", _("Patrocinador (Sponsor)"), _("Líder de negocio con autoridad e influencia que respalda visiblemente el cambio y ayuda a destrabar decisiones. Es único o, si hay varios, uno es el principal, y define la vocería y el liderazgo del equipo. Perfil: de negocio y no solo técnico (por ejemplo la gerencia general o la de finanzas o compras), capaz de aprobar recursos con rapidez en casos extraordinarios. Funciones: vocero del cambio, respaldo al acceso del equipo de cambio, aprobación de recursos, decisión de salida a producción y reconocimiento a quienes avanzan. Condiciones: un acuerdo de patrocinio inicial con la dedicación mínima acordada y un patrocinador delegado para el día a día [propuesta]. En la plataforma usa el rol Patrocinador y PMO: ve la matriz, la ruta y el dashboard, puede comentar y no edita.")),
             ("partes_interesadas", _("Partes interesadas (Stakeholders)"), _("Grupos o personas impactadas por el cambio o que pueden influir en su resultado (equipos, líderes, clientes, proveedores). En Cordada, quienes reciben el cambio se organizan en grupos impactados.")),
             ("agentes_cambio", _("Agentes de cambio / Campeones"), _("Referentes dentro de los equipos que impulsan el avance, resuelven dudas cercanas y modelan la adopción. En Cordada, este papel lo cumplen los capitanes.")),
         ],
@@ -49,8 +49,8 @@ SECCIONES = [
     (
         _("Modelos, diagnóstico y ejecución"),
         [
-            ("adkar", _("ADKAR"), _("Modelo centrado en el cambio individual a través de cinco etapas: Awareness (conciencia), Desire (deseo), Knowledge (conocimiento), Ability (habilidad) y Reinforcement (refuerzo).")),
-            ("punto_barrera", _("Punto de barrera"), _("Primer eslabón de una secuencia de adopción que no está resuelto y frena el avance del resto del proceso. Es un concepto del modelo ADKAR: la primera etapa que la persona no ha alcanzado.")),
+            ("etapas_adopcion", _("Etapas de la adopción individual"), _("Secuencia de cinco etapas que recorre cada persona para adoptar un cambio: conciencia (por qué se cambia), deseo (querer participar), conocimiento (cómo hacerlo), habilidad (hacerlo en la práctica) y refuerzo (sostenerlo).")),
+            ("punto_barrera", _("Punto de barrera"), _("Primer eslabón de una secuencia de adopción que no está resuelto y frena el avance del resto del proceso. Es la primera de las etapas de la adopción individual que la persona no ha alcanzado.")),
             ("analisis_impacto", _("Análisis de impacto"), _("Evaluación de qué cambia en roles, flujos de trabajo, sistemas y hábitos para cada grupo afectado. En Cordada lo hace el frente de identificación de impactos y queda registrado en la Matriz de Impactos.")),
             ("triunfos_rapidos", _("Triunfos rápidos (Quick wins)"), _("Mejoras visibles y alcanzables en el corto plazo que generan confianza y credibilidad. En Cumbre, el líder los reconoce y se comunican como mensajes de avance.")),
             ("sostenibilidad", _("Sostenibilidad / Refuerzo"), _("Acciones de seguimiento, incentivos y ajustes para evitar que el equipo vuelva a las prácticas anteriores. Es el foco del tiempo Legado.")),
@@ -60,11 +60,11 @@ SECCIONES = [
         _("Roles"),
         [
             ("rol_administracion", _("Administración (consultora)"), _("Configura el espacio del cliente (catálogos, indicadores) y edita todos los módulos.")),
-            ("rol_equipo_cambio", _("Equipo de cambio"), _("Gestiona la matriz, la ruta y la bitácora, valida lo que se propone desde terreno y es el único que ve el detalle individual de los cuestionarios. Sale del proyecto cuando la adopción se sostiene (ver Salida del equipo de cambio).")),
-            ("rol_capitan", _("Capitán"), _("Referente de uno o más grupos impactados: propone impactos, registra tickets y ve en la Ruta las actividades de sus grupos.")),
-            ("rol_guia", _("Guía"), _("Acompaña a los grupos en terreno: propone impactos, clasifica tickets y diseña cuestionarios y listas de observación.")),
+            ("rol_equipo_cambio", _("Equipo de cambio"), _("Equipo que ejecuta los cuatro frentes. Gestiona la matriz, la ruta y la bitácora, valida lo que se propone desde terreno y es el único que ve el detalle individual de los cuestionarios. Sale del proyecto cuando la adopción se sostiene (ver Salida del equipo de cambio).")),
+            ("rol_capitan", _("Capitán"), _("Miembro de los equipos impactados, con perfil docente y formación adicional, que acompaña a sus pares y es el primer contacto de soporte. En la plataforma es referente de uno o más grupos impactados: propone impactos, registra tickets y ve en la Ruta las actividades de sus grupos.")),
+            ("rol_guia", _("Guía"), _("Formador que dicta las formaciones, mentorea a los capitanes y es la fuente de conocimiento a la que ellos acuden. En la plataforma acompaña a los grupos en terreno: propone impactos, clasifica tickets y diseña cuestionarios y listas de observación.")),
             ("rol_equipo_tecnico", _("Equipo técnico"), _("TI: propone impactos y resuelve los tickets técnicos que se le derivan.")),
-            ("rol_patrocinador", _("Patrocinador y PMO"), _("Sigue el avance: ve la matriz, la ruta y el dashboard (resultados agregados), y puede comentar. No edita.")),
+            ("rol_patrocinador", _("Patrocinador y PMO"), _("Rol del patrocinador (ver Patrocinador) y de la PMO: sigue el avance en la matriz, la ruta y el dashboard (resultados agregados) y puede comentar. No edita.")),
             ("rol_lider_area", _("Líder de área"), _("Evalúa en la práctica a las personas de su equipo y sube el resumen firmado.")),
             ("grupo_impactado", _("Grupo impactado"), _("Personas a las que el cambio afecta de la misma forma, por ejemplo los cajeros de sucursal. Agrupa impactos, actividades, tickets y resultados.")),
         ],
@@ -171,10 +171,6 @@ FUENTES = {
     "estado_futuro": ["https://www.youtube.com/watch?v=qJCTE7L-Xv0&t=50"],
     "adopcion": [
         "https://hr.ucdavis.edu/departments/learning-development/org-development/change-mgmt/glossary"
-    ],
-    "resistencia": [
-        "https://www.youtube.com/watch?v=raWtWF78v8w&t=242",
-        "https://www.projectmanagertemplate.com/post/change-management-glossary-essential-terms",
     ],
     "partes_interesadas": [
         "https://www.simplifychange.co.uk/our-blog/glossary-of-change-management-terminology",
