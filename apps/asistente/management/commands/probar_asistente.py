@@ -95,7 +95,7 @@ class Command(BaseCommand):
         except modelo_local.NoDisponible as e:
             r["segundos"] = time.monotonic() - inicio
             r["problemas"] = [f"error: {e}"]
-            self.stdout.write(self.style.ERROR(f"error ({r['segundos']:.0f} s)"))
+            self.stdout.write(self.style.ERROR(f"error ({r['segundos']:.0f} s): {e}"))
             return r
         r.update(texto=resp.texto, bruto=resp.bruto, metricas=resp.metricas)
         r["segundos"] = resp.segundos
