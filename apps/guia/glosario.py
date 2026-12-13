@@ -11,6 +11,34 @@ from django.utils.translation import gettext_lazy as _
 # section -> [(key, term, definition)]
 SECCIONES = [
     (
+        _("Conceptos fundamentales"),
+        [
+            ("gestion_cambio", _("Gestión del cambio (Change Management)"), _("Enfoque estructurado para planificar, acompañar y sostener transiciones en las personas, procesos y estructuras de una organización.")),
+            ("estado_actual", _("Estado actual"), _("Situación de partida de la organización antes del cambio (procesos, herramientas, roles, cultura y hábitos).")),
+            ("estado_futuro", _("Estado futuro"), _("Objetivo o nueva forma de operar que se busca alcanzar una vez implementado el cambio.")),
+            ("adopcion", _("Adopción"), _("Momento en que las personas incorporan de forma habitual las nuevas prácticas, herramientas o procesos en su día a día.")),
+            ("resistencia", _("Resistencia al cambio"), _("Reacción natural de rechazo, duda o inercia frente a lo nuevo, muchas veces vinculada a falta de claridad, temor o pérdida de control.")),
+        ],
+    ),
+    (
+        _("Actores y roles clave"),
+        [
+            ("patrocinador", _("Patrocinador (Sponsor)"), _("Líder o directivo con autoridad e influencia que respalda visiblemente el cambio y ayuda a destrabar decisiones.")),
+            ("partes_interesadas", _("Partes interesadas (Stakeholders)"), _("Grupos o personas impactadas por el cambio o que pueden influir en su resultado (equipos, líderes, clientes, proveedores).")),
+            ("agentes_cambio", _("Agentes de cambio / Campeones"), _("Referentes dentro de los equipos que impulsan el avance, resuelven dudas cercanas y modelan la adopción.")),
+        ],
+    ),
+    (
+        _("Modelos, diagnóstico y ejecución"),
+        [
+            ("adkar", _("ADKAR"), _("Modelo centrado en el cambio individual a través de cinco etapas: Awareness (conciencia), Desire (deseo), Knowledge (conocimiento), Ability (habilidad) y Reinforcement (refuerzo).")),
+            ("punto_barrera", _("Punto de barrera"), _("Primer eslabón de una secuencia de adopción que no está resuelto y frena el avance del resto del proceso.")),
+            ("analisis_impacto", _("Análisis de impacto"), _("Evaluación de qué cambia en roles, flujos de trabajo, sistemas y hábitos para cada grupo afectado.")),
+            ("triunfos_rapidos", _("Triunfos rápidos (Quick wins)"), _("Mejoras visibles y alcanzables en el corto plazo que generan confianza y credibilidad.")),
+            ("sostenibilidad", _("Sostenibilidad / Refuerzo"), _("Acciones de seguimiento, incentivos y ajustes para evitar que el equipo vuelva a las prácticas anteriores.")),
+        ],
+    ),
+    (
         _("Roles"),
         [
             ("rol_administracion", _("Administración (consultora)"), _("Configura el espacio del cliente (catálogos, indicadores) y edita todos los módulos.")),
@@ -106,6 +134,36 @@ SECCIONES = [
 ]  # fmt: skip
 
 TERMINOS = {key: (term, text) for _s, items in SECCIONES for key, term, text in items}
+
+# Where a definition comes from, shown under it in the guide: key -> [url]
+FUENTES = {
+    "gestion_cambio": [
+        "https://lectera.com/info/es/articles/gestion-del-cambio",
+        "https://hr.ucdavis.edu/departments/learning-development/org-development/change-mgmt/glossary",
+        "https://www.projectmanagertemplate.com/post/change-management-glossary-essential-terms",
+    ],
+    "estado_actual": [
+        "https://hr.ucdavis.edu/departments/learning-development/org-development/change-mgmt/glossary"
+    ],
+    "estado_futuro": ["https://www.youtube.com/watch?v=qJCTE7L-Xv0&t=50"],
+    "adopcion": [
+        "https://hr.ucdavis.edu/departments/learning-development/org-development/change-mgmt/glossary"
+    ],
+    "resistencia": [
+        "https://www.youtube.com/watch?v=raWtWF78v8w&t=242",
+        "https://www.projectmanagertemplate.com/post/change-management-glossary-essential-terms",
+    ],
+    "partes_interesadas": [
+        "https://www.simplifychange.co.uk/our-blog/glossary-of-change-management-terminology",
+        "https://www.youtube.com/watch?v=raWtWF78v8w&t=242",
+    ],
+    "sostenibilidad": [
+        "https://lemonlearning.com/es/blog/glosario-gestion-del-cambio",
+        "https://hr.ucdavis.edu/departments/learning-development/org-development/change-mgmt/glossary",
+        "https://www.iberdrola.com/talento/que-es-gestion-del-cambio",
+        "https://www.youtube.com/watch?v=raWtWF78v8w&t=242",
+    ],
+}
 
 
 def anchor(key):

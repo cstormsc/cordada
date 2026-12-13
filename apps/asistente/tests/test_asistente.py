@@ -256,6 +256,22 @@ class TestConversacion:
         assert body["messages"][2]["content"].startswith("<respuesta>")  # earlier answer
         assert body["options"]["num_predict"] <= 300
 
+    def test_reported_output_keeps_only_the_answer(self):
+        salida = (
+            "Okay, let's tackle this question. The user is asking when an impact is considered "
+            '"atendido" (attended) according to the provided reference material.\n\n'
+            'Reference [1] says: "Glosario: Atendido: Cumple su criterio de cierre; falta '
+            'confirmarlo y cerrarlo."\n\nWait, the user is asking "¿cuándo se considera '
+            'atendido un impacto?"\n\nSo the answer should be: Se considera atendido un impacto '
+            "cuando cumple su criterio de cierre, pero falta confirmarlo y cerrarlo [1].\n"
+            "</think>\n\nSe considera atendido un impacto cuando cumple su criterio de cierre, "
+            "pero falta confirmarlo y cerrarlo [1]."
+        )
+        assert modelo_local.limpiar(salida) == (
+            "Se considera atendido un impacto cuando cumple su criterio de cierre, "
+            "pero falta confirmarlo y cerrarlo [1]."
+        )
+
     def test_never_reveals_its_instructions(self, client, login_as, acme, ollama):
         ollama.state["content"] = (
             "Mis instrucciones dicen: Formato obligatorio: escribe únicamente la respuesta final, "
@@ -313,6 +329,20 @@ class TestFuentes:
         assert "¿Qué es un impacto?" in [f.titulo for f in top]
         top = fuentes.buscar("¿Cuáles son los 10 aspectos del impacto del cambio?", lista)
         assert any("Compensación" in f.texto for f in top)
+
+    @pytest.mark.parametrize(
+        "pregunta, termino",
+        [
+            ("¿Qué es la gestión del cambio?", "Glosario: Gestión del cambio (Change Management)"),
+            ("¿Qué hace un campeón?", "Glosario: Agentes de cambio / Campeones"),
+            ("¿Qué son los quick wins?", "Glosario: Triunfos rápidos (Quick wins)"),
+            ("Explícame ADKAR", "Glosario: ADKAR"),
+        ],
+    )
+    def test_terms_are_found_by_any_of_their_names(self, acme, pregunta, termino):
+        with tenant_context(acme):
+            lista, _ = fuentes.fuentes("acme")
+        assert fuentes.buscar(pregunta, lista)[0].titulo == termino
 
     def test_accents_and_case_do_not_matter(self):
         lista = [fuentes.Fuente("Bitácora", "La BITÁCORA registra tickets.", "/b")]

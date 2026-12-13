@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from django.conf import settings
 from django.template import Context, Template
+from django.urls import reverse
 
 from apps.catalogs.models import SystemCatalogItem
 from apps.core.models import Role
@@ -75,3 +76,22 @@ def test_guide_lists_the_glossary_and_puts_the_flag_on_cumbre(client, login_as):
     body = client.get("/c/acme/guia/").content.decode()
     assert 'id="glosario"' in body and 'id="glosario-bloqueado"' in body
     assert re.search(r'<li class="summit"><b>Cumbre</b>', body)
+
+
+def test_change_management_concepts_with_sources(client, member, acme):
+    user, _ = member(Role.CAPITAN, client=acme, email="cap@example.com")
+    client.force_login(user)
+    html = client.get(reverse("guia:index", args=["acme"])).content.decode()
+    for seccion in [
+        "Conceptos fundamentales",
+        "Actores y roles clave",
+        "Modelos, diagnóstico y ejecución",
+    ]:
+        assert seccion in html
+    assert 'id="glosario-adkar"' in html and "Reinforcement (refuerzo)" in html
+    assert 'href="https://lectera.com/info/es/articles/gestion-del-cambio"' in html
+    assert "translate.google.com" not in html
+
+
+def test_every_source_belongs_to_a_term():
+    assert set(glosario.FUENTES) <= set(glosario.TERMINOS)

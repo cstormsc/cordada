@@ -190,7 +190,18 @@ EXTRACTORES = {
 def palabras(texto):
     sin_tildes = unicodedata.normalize("NFKD", texto.lower())
     sin_tildes = "".join(c for c in sin_tildes if not unicodedata.combining(c))
-    return [w for w in re.findall(r"[a-z0-9]+", sin_tildes) if len(w) > 2 and w not in STOPWORDS]
+    return [
+        _raiz(w) for w in re.findall(r"[a-z0-9]+", sin_tildes) if len(w) > 2 and w not in STOPWORDS
+    ]
+
+
+def _raiz(w):
+    """Singular and plural alike: impactos -> impacto, campeones -> campeon."""
+    if len(w) > 3 and w.endswith("s"):
+        w = w[:-1]
+    if len(w) > 3 and w.endswith("e"):
+        w = w[:-1]
+    return w
 
 
 def fragmentar(fuente):
@@ -212,6 +223,16 @@ def fragmentar(fuente):
     return [Fragmento(fuente.titulo, p, fuente.url) for p in pedazos if p]
 
 
+def nombres_del_termino(titulo):
+    """The ways a term can be named: "Agentes de cambio / Campeones" and
+    "Gestión del cambio (Change Management)" each give two, as sets of words."""
+    titulo = titulo.removeprefix(PREFIJO_GLOSARIO)
+    partes = re.findall(r"\(([^)]*)\)", titulo) + re.split(
+        r"\s*/\s*", re.sub(r"\(.*?\)", "", titulo)
+    )
+    return [set(palabras(p)) for p in partes if palabras(p)]
+
+
 def buscar(pregunta, lista_fuentes, k=5):
     """The k passages that best match the question (BM25), best first; none if no word matches."""
     fragmentos = [f for fuente in lista_fuentes for f in fragmentar(fuente)]
@@ -223,6 +244,7 @@ def buscar(pregunta, lista_fuentes, k=5):
     largo_medio = sum(sum(d.values()) for d in docs) / n or 1
     df = Counter(w for d in docs for w in consulta if w in d)
     k1, b = 1.5, 0.75
+    variantes = [nombres_del_termino(f.titulo) for f in fragmentos]
     puntajes = []
     for i, d in enumerate(docs):
         largo = sum(d.values())
@@ -234,9 +256,9 @@ def buscar(pregunta, lista_fuentes, k=5):
                 score += idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * largo / largo_medio))
         # A defined term named in full in the question ("¿qué es un impacto?") goes first,
         # the more specific the term the higher.
-        termino = set(palabras(fragmentos[i].titulo.removeprefix(PREFIJO_GLOSARIO)))
-        if termino and termino <= consulta:
-            score += BONO_TERMINO + len(termino)
+        nombrados = [t for t in variantes[i] if t <= consulta]
+        if nombrados:
+            score += BONO_TERMINO + max(len(t) for t in nombrados)
         if score > 0:
             puntajes.append((score, i))
     puntajes.sort(key=lambda s: (-s[0], s[1]))

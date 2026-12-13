@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n guia %}
 {% block title %}{% translate "Guía de campo" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
   <p><a href="{% url 'client_home' request.client.slug %}">← {{ request.client.name }}</a></p>
@@ -90,12 +90,12 @@
 
   <section id="glosario">
     <h2>{% translate "Glosario" %}</h2>
-    <p class="muted">{% translate "Lo que significa cada término de la plataforma. Es el mismo texto que aparece al pasar por el «?» junto a un término." %}</p>
+    <p class="muted">{% translate "Los conceptos de la gestión del cambio y lo que significa cada término de la plataforma. Es el mismo texto que aparece al pasar por el «?» junto a un término." %}</p>
     {% for seccion, terminos in glosario %}
       <article class="panel">
         <h3>{{ seccion }}</h3>
         <dl class="guia-defs glosario">
-          {% for key, term, text in terminos %}<dt id="glosario-{{ key }}">{{ term }}</dt><dd>{{ text }}</dd>{% endfor %}
+          {% for key, term, text in terminos %}<dt id="glosario-{{ key }}">{{ term }}</dt><dd>{{ text }}{% with fuentes=key|fuentes_glosario %}{% if fuentes %}<span class="small muted"> {% translate "Fuentes" %}:{% for url in fuentes %} <a href="{{ url }}" rel="noopener" target="_blank">[{{ forloop.counter }}]</a>{% endfor %}</span>{% endif %}{% endwith %}</dd>{% endfor %}
         </dl>
       </article>
     {% endfor %}

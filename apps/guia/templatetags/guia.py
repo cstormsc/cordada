@@ -75,3 +75,9 @@ def ayuda_catalogo(item, sentences=2):
     parts = re.split(r"(?<=[.?!])\s+", help_text)
     text = " ".join(parts[:sentences]) + (" …" if len(parts) > sentences else "")
     return _bubble(str(item), text, _guia_link(anchors.catalogo(item.catalog)))
+
+
+@register.filter
+def fuentes_glosario(key):
+    """The source links of a glossary definition, if it has any."""
+    return glosario.FUENTES.get(key, [])
