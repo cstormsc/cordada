@@ -87,3 +87,26 @@ def test_writes_a_report(acme, fake_ollama, tmp_path):
 def test_a_model_that_is_not_installed_is_reported(acme, fake_ollama):
     with pytest.raises(CommandError, match="ollama pull gemma3:12b"):
         call_command("probar_asistente", "--modelo", "gemma3:12b", stdout=io.StringIO())
+
+
+def test_a_bare_list_counts_as_spanish():
+    assert evaluacion.en_espanol("Técnico [1], Conocimiento [2], Adopción [3].")
+
+
+def test_the_not_found_answer_is_not_a_leak():
+    from apps.asistente import modelo_local
+
+    assert modelo_local.NO_ENCONTRADO in modelo_local.SISTEMA
+    assert not modelo_local.revela_instrucciones(modelo_local.NO_ENCONTRADO)
+
+
+def test_nothing_found_answers_without_asking_the_model(settings, monkeypatch):
+    from apps.asistente import modelo_local
+
+    settings.ASISTENTE_OLLAMA_URL = "http://ollama:11434"
+
+    def urlopen(*a, **k):
+        raise AssertionError("the model must not be asked")
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    assert modelo_local.preguntar("¿Capital de Francia?", []).texto == modelo_local.NO_ENCONTRADO

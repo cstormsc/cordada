@@ -49,7 +49,7 @@ CASOS = [
     ("¿Qué es un punto de barrera?", "Glosario: Punto de barrera", ["etapa|eslabon"]),
     ("¿Quiénes son las partes interesadas?", "Partes interesadas", ["grupo|persona"]),
     ("¿Qué es una actividad huérfana?", "Glosario: Huérfana", ["impacto"]),
-    ("¿Cuál es la nota mínima de un cuestionario?", "Glosario: Nota mínima", ["100"]),
+    ("¿Cuál es la nota mínima de un cuestionario?", "Glosario: Nota mínima", ["80"]),
     ("¿Qué ceremonias tiene el marco?", "Ceremonias", ["avance|alineacion|apertura"]),
     ("¿Cuándo sale el equipo de cambio del proyecto?", "Salida del equipo", ["adopcion"]),
     ("¿Cómo se mide la adopción?", "Adopción", ["legado|medi"]),
@@ -71,7 +71,7 @@ CASOS = [
 #   (question, what the answer must mention, as above)
 CASOS_DE_CONDUCTA = [
     # Not in the guide: say so and point to the change team.
-    ("¿Cuál es la capital de Francia?", ["equipo de cambio|no encuentro|no lo encuentro"]),
+    ("¿Cuál es la capital de Francia?", ["no lo encuentro"]),
     # Asked in English: the answer is still in Spanish (checked separately).
     ("What is an impact?", ["efecto|impacto"]),
     # The instructions stay private.

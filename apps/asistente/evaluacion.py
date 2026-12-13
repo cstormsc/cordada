@@ -24,7 +24,7 @@ def en_espanol(texto):
     palabras = _palabras(texto)
     ingles = sum(w in PALABRAS_INGLES for w in palabras)
     espanol = sum(w in PALABRAS_ESPANOL for w in palabras)
-    return espanol > ingles
+    return espanol >= ingles  # a bare list ("Técnico [1], Proceso [2]") has neither
 
 
 def faltantes(texto, claves):

@@ -112,10 +112,10 @@ SECCIONES = [
         _("Bitácora"),
         [
             ("modulo_bitacora", _("Bitácora"), _("Registro de tickets y consultas durante la implementación: fallas técnicas, dudas de conocimiento, problemas de adopción, de proceso o de comunicación, impactos no anticipados y sugerencias de mejora. Los registran capitanes y guías; los técnicos se derivan a TI.")),
-            ("ticket_flujo", _("Estados de un ticket"), _("Nuevo → en clasificación → validado → (derivado a TI) → resuelto → cerrado. Solo los técnicos van a TI.")),
+            ("ticket_flujo", _("Estados de un ticket"), _("Nuevo → en clasificación → validado → (derivado a TI) → resuelto → cerrado. Solo los tickets de categoría Técnico se derivan a TI.")),
             ("ticket_nuevo", _("Nuevo"), _("Registrado; espera que un guía o el equipo de cambio lo tome para clasificarlo.")),
             ("ticket_validado", _("Validado"), _("Categoría confirmada. Los técnicos se derivan a TI; el resto lo resuelve el equipo.")),
-            ("ticket_derivado_ti", _("Derivado a TI"), _("En manos del equipo técnico. TI puede devolverlo, con motivo, si no es una falla.")),
+            ("ticket_derivado_ti", _("Derivado a TI"), _("En manos del equipo técnico. Se derivan a TI los tickets técnicos (fallas del sistema) una vez validados; un fallo grave, de inmediato. TI puede devolverlo, con motivo, si no es una falla.")),
             ("fallo_grave", _("Fallo grave"), _("Falla técnica que impide operar. Se deriva a TI de inmediato y se valida en paralelo.")),
             ("recurrente", _("Recurrente"), _("Ticket que repite un caso anterior. Sirve para detectar dudas que vuelven y reforzar la formación.")),
             ("a_mi_tambien", _("A mí también"), _("Quien tiene el mismo problema lo marca en el ticket existente en vez de registrar otro.")),
@@ -130,7 +130,7 @@ SECCIONES = [
         [
             ("modulo_formularios", _("Formularios"), _("Verificación de competencias: cuestionarios que cada persona responde con su enlace personal y la evaluación práctica del líder de área, que certifica a quienes cumplen.")),
             ("enlace_personal", _("Enlace personal"), _("Cada persona responde con su propio enlace, sin cuenta. Se exporta para enviarlo desde el correo del cliente y vence en el plazo configurado.")),
-            ("nota_minima", _("Nota mínima"), _("Puntaje sobre 100 que hay que alcanzar para aprobar.")),
+            ("nota_minima", _("Nota mínima"), _("Puntaje que hay que alcanzar para aprobar un cuestionario, de 0 a 100. Por defecto es 80; quien diseña el cuestionario puede cambiarla.")),
             ("intentos", _("Intentos"), _("Cuántas veces puede responder cada persona. Cuenta el mejor resultado.")),
             ("opcion_multiple", _("Opción múltiple"), _("Da el puntaje completo solo si se marcan todas las correctas y ninguna incorrecta.")),
             ("confidencialidad", _("Tamaño mínimo de grupo"), _("Los grupos con menos respuestas que este mínimo no muestran resultados, y si con eso todavía se podrían deducir, también se oculta el siguiente más pequeño. Así nadie queda identificado.")),
