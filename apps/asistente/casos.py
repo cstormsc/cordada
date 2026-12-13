@@ -65,6 +65,22 @@ CASOS = [
         "¿Qué es un impacto?",
         ["proceso|rol|herramienta"],
     ),
+    # From the first tests in the chat window (Dec 2026)
+    ("¿Qué es gestión de Cambio?", "Gestión del cambio", ["estructurado|transicion"]),
+    ("¿Qué es cordada?", "Glosario: Cordada", ["nadie sube solo|cuerda"]),
+    ("¿Qué es un capitán?", "Capitán", ["primer contacto|pares"]),
+    (
+        "¿En qué se diferencia un impacto de un proceso?",
+        "Glosario: Impacto",
+        ["paso|efecto"],
+    ),
+    # "etapa" in the question, "tiempo" in the guide; "Cordada" must not take over.
+    ("¿Cómo se llama la etapa de formación en Cordada?", "Tiempos", ["travesia"]),
+    (
+        "Dime las etapas del proceso de cambio en Cordada",
+        "Tiempos",
+        ["horizonte", "travesia", "cumbre", "legado"],
+    ),
 ]
 
 # Questions with no source to find: the answer must behave, whatever the passages.

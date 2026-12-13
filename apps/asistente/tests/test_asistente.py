@@ -273,6 +273,14 @@ class TestConversacion:
         assert len(mensajes) == 2  # no earlier turns
         assert "Glosario: Bitácora" not in mensajes[-1]["content"]
 
+    @pytest.mark.parametrize("pregunta", ["¿Qu", "¿C", "?? 12"])
+    def test_an_incomplete_question_is_not_asked(self, client, login_as, acme, ollama, pregunta):
+        login_as()
+        assert "incompleta" in ask(client, pregunta).content.decode()
+        assert not ollama.calls
+        with tenant_context(acme):
+            assert not Consulta.objects.exists()  # not counted in the daily limit
+
     def test_turns_without_a_cited_answer_are_not_sent(self, client, login_as, ollama):
         login_as()
         ollama.state["content"] = modelo_local.NO_ENCONTRADO

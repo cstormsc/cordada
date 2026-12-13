@@ -38,7 +38,7 @@ STOPWORDS = set(
     esa ese eso esta este esto estos estas fue ha hay la las le les lo los mas me mi muy nada
     ni no nos o para pero por que se sea ser si sin sobre son su sus tambien te tiene tu un
     una uno unos unas y ya yo cual cuales quien quienes cuanto cuantos hacer hace puedo puede
-    debo debe""".split()
+    debo debe llama llaman llamo dime explica explicame""".split()  # last ones: question phrasing
 )
 
 
@@ -93,6 +93,8 @@ def fuentes(client_slug):
         catalogo = str(SystemCatalog(codigo).label)
         url = f"{guia_url}#{anchors.catalogo(codigo)}"
         for item in items:
+            if not item.help_text.strip():
+                continue  # only its name, already in the whole list below
             texto = f"{item.label} ({catalogo}). {item.help_text}".strip()
             out.append(Fuente(f"{catalogo}: {item.label}", texto, url))
         lista = ", ".join(i.label for i in items)
@@ -286,6 +288,32 @@ def nombra_un_termino(pregunta, lista_fuentes):
 PUNTAJE_RELATIVO = 0.35  # passages scoring under this share of the best one are left out
 MAX_POR_FUENTE = 2  # passages of one long topic, so it does not crowd out the rest
 PESO_CONTEXTO = 0.3  # words of the previous question help, but never outweigh the new one
+MARCO = set(palabras("Cordada"))
+# Everyday words for the framework's own names: people ask about "etapas", the guide
+# speaks of "tiempos".
+SINONIMOS = {
+    w: set(palabras(otros))
+    for grupo, otros in [("etapa fase", "tiempo"), ("tiempo", "etapa")]
+    for w in palabras(grupo)
+}
+PESO_SINONIMO = 0.7
+
+
+def unir_por_fuente(fragmentos):
+    """One passage per source, in order of first appearance, so the answer cites each
+    source under a single number. Neighbouring passages lose their shared overlap."""
+    por_titulo = {}
+    for f in fragmentos:
+        previo = por_titulo.get((f.titulo, f.url))
+        if previo is None:
+            por_titulo[(f.titulo, f.url)] = Fragmento(f.titulo, f.texto, f.url)
+            continue
+        inicio = previo.texto.find(f.texto[:60])
+        if inicio != -1 and f.texto.startswith(previo.texto[inicio:]):
+            previo.texto = previo.texto[:inicio] + f.texto
+        else:
+            previo.texto += "\n[…]\n" + f.texto
+    return list(por_titulo.values())
 
 
 def buscar(pregunta, lista_fuentes, k=4, contexto=""):
@@ -296,7 +324,14 @@ def buscar(pregunta, lista_fuentes, k=4, contexto=""):
     """
     fragmentos = [f for fuente in lista_fuentes for f in fragmentar(fuente)]
     consulta = set(palabras(pregunta))
-    pesos = {w: PESO_CONTEXTO for w in palabras(contexto)} | {w: 1.0 for w in consulta}
+    # "… en Cordada" names the framework, not the topic: its own entry does not go first.
+    nombrables = consulta - MARCO or consulta
+    sinonimos = {s for w in consulta for s in SINONIMOS.get(w, ())} - consulta
+    pesos = (
+        {w: PESO_CONTEXTO for w in palabras(contexto)}
+        | {w: PESO_SINONIMO for w in sinonimos}
+        | {w: 1.0 for w in consulta}
+    )
     if not fragmentos or not consulta:
         return []
     docs = [Counter(palabras(f"{f.titulo} {f.texto}")) for f in fragmentos]
@@ -317,7 +352,7 @@ def buscar(pregunta, lista_fuentes, k=4, contexto=""):
                 score += peso * bm25
         # A defined term named in full in the question ("¿qué es un impacto?") goes first,
         # the more specific the term the higher.
-        nombrados = [t for t in variantes[i] if t <= consulta]
+        nombrados = [t for t in variantes[i] if t <= nombrables]
         if nombrados:
             score += BONO_TERMINO + max(len(t) for t in nombrados)
         if score > 0:
@@ -340,4 +375,4 @@ def buscar(pregunta, lista_fuentes, k=4, contexto=""):
     if contexto:
         previo = [f for f in buscar(contexto, lista_fuentes, k=1) if f not in elegidos]
         elegidos = elegidos[: k - len(previo)] + previo
-    return elegidos
+    return unir_por_fuente(elegidos)

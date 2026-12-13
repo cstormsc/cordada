@@ -20,6 +20,7 @@ from .models import Consulta
 MAX_PREGUNTA = 500
 TURNOS_DE_CONTEXTO = 2  # earlier exchanges sent with a follow-up; more is slower on a CPU
 CITA = re.compile(r"\[\d+\]")  # a real answer cites a passage
+PALABRA = re.compile(r"[^\W\d_]{3,}")  # a question has at least one word of three letters
 
 
 def _sesion_key(request):
@@ -72,6 +73,9 @@ def _responder(request, pregunta):
         return None, _("El asistente no está configurado en este servidor.")
     if not pregunta:
         return None, _("Escribe una pregunta.")
+    if not PALABRA.search(pregunta):
+        # "¿Qu", sent by mistake: not worth a turn of the daily limit
+        return None, _("Tu pregunta parece incompleta. Escríbela completa y envíala de nuevo.")
     if len(pregunta) > MAX_PREGUNTA:
         return None, _("La pregunta es muy larga (máximo %(n)s caracteres).") % {"n": MAX_PREGUNTA}
     if _usadas_hoy(request) >= settings.ASISTENTE_LIMITE_DIARIO:
