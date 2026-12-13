@@ -226,3 +226,12 @@ class TestPlataforma:
         assert "Sube un archivo o pega un enlace" in body
         assert "restricción" not in body and "xor" not in body  # no raw constraint name
         assert not Plantilla.objects.exists()
+
+
+@pytest.mark.django_db
+def test_the_closing_criterion_is_set_at_evaluation():
+    from apps.guia.models import Tema
+
+    textos = " ".join(Tema.objects.values_list("contenido", flat=True))
+    assert "se define al evaluar el impacto" in textos
+    assert "se define al registrar el impacto" not in textos

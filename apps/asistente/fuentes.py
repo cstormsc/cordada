@@ -18,7 +18,8 @@ from dataclasses import dataclass
 from django.core.cache import cache
 from django.urls import reverse
 
-from apps.guia import glosario
+from apps.catalogs.models import Scale, SystemCatalog, SystemCatalogItem
+from apps.guia import anchors, glosario
 from apps.guia.models import Documento, Tema
 
 FRAGMENTO_CHARS = 1200  # ~300 tokens: five of them fit a small model's context easily
@@ -81,6 +82,27 @@ def fuentes(client_slug):
                     f"{guia_url}#{glosario.anchor(key)}",
                 )
             )
+
+    # The system catalogs (times, fronts, ticket categories...) and the scales, as on the page.
+    for item in SystemCatalogItem.objects.active():
+        catalogo = SystemCatalog(item.catalog).label
+        texto = f"{item.label} ({catalogo}). {item.help_text}".strip()
+        out.append(
+            Fuente(
+                f"{catalogo}: {item.label}", texto, f"{guia_url}#{anchors.catalogo(item.catalog)}"
+            )
+        )
+    for escala in Scale.objects.prefetch_related("levels"):
+        niveles = "\n".join(
+            f"{n.value} {n.label}: {n.definition}" for n in escala.levels.order_by("value")
+        )
+        out.append(
+            Fuente(
+                f"Escala: {escala.name}",
+                f"Escala de {escala.name}. {escala.help_text}\n{niveles}",
+                f"{guia_url}#{anchors.escala(escala.code)}",
+            )
+        )
 
     no_leidos = []
     for doc in Documento.objects.order_by("pk"):
@@ -195,12 +217,23 @@ def palabras(texto):
     ]
 
 
+SUFIJOS = sorted(
+    "aciones acion amente mente ados adas idos idas ado ada ido ida ar er ir an en a o".split(),
+    key=len,
+    reverse=True,
+)
+
+
 def _raiz(w):
-    """Singular and plural alike: impactos -> impacto, campeones -> campeon."""
+    """A rough Spanish stem, so forms of a word match: impactos / impacto,
+    campeones / campeón, deriva / derivado / derivar, comunicación / comunicar."""
     if len(w) > 3 and w.endswith("s"):
         w = w[:-1]
     if len(w) > 3 and w.endswith("e"):
         w = w[:-1]
+    for sufijo in SUFIJOS:
+        if w.endswith(sufijo) and len(w) - len(sufijo) >= 3:
+            return w[: -len(sufijo)]
     return w
 
 
@@ -226,7 +259,10 @@ def fragmentar(fuente):
 def nombres_del_termino(titulo):
     """The ways a term can be named: "Agentes de cambio / Campeones" and
     "Gestión del cambio (Change Management)" each give two, as sets of words."""
-    titulo = titulo.removeprefix(PREFIJO_GLOSARIO)
+    if ": " in titulo:
+        prefijo, titulo = titulo.split(": ", 1)
+        if f"{prefijo}: " not in (PREFIJO_GLOSARIO, "Escala: "):
+            return []  # a catalog value ("Frentes: Impactos") is not the definition of a term
     partes = re.findall(r"\(([^)]*)\)", titulo) + re.split(
         r"\s*/\s*", re.sub(r"\(.*?\)", "", titulo)
     )
