@@ -79,11 +79,11 @@ def _responder(request, pregunta):
 
     anteriores = [m for m in _mensajes(request) if not m.error][-TURNOS_DE_CONTEXTO:]
     historial = [(m.pregunta, m.respuesta) for m in anteriores]
-    # A follow-up ("¿y quién lo hace?") is searched together with the previous question.
-    busqueda = " ".join([*(p for p, _r in historial[-1:]), pregunta])
+    # A follow-up ("¿y quién lo hace?") also uses the previous question, with less weight.
+    anterior = historial[-1][0] if historial else ""
 
     lista, _no_leidos = fuentes.fuentes(request.client.slug)
-    fragmentos = fuentes.buscar(busqueda, lista)
+    fragmentos = fuentes.buscar(pregunta, lista, contexto=anterior)
     consulta = Consulta(
         usuario=request.user,
         conversacion=_conversacion(request),

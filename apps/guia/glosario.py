@@ -54,6 +54,7 @@ SECCIONES = [
     (
         _("Matriz de Impactos"),
         [
+            ("modulo_matriz", _("Matriz de Impactos"), _("Documento central que enumera cada impacto, a quién afecta, sus riesgos, la mitigación, el plan de acción y el criterio de cierre. Es el núcleo: todo lo demás nace de ella y vuelve a ella.")),
             ("impacto", _("Impacto"), _("El efecto concreto que una iniciativa, proceso, herramienta o decisión genera en el día a día de las personas, equipos, sistemas y operaciones de una organización al pasar de un estado actual a un estado futuro.")),
             ("impacto_flujo", _("Ciclo de vida de un impacto"), _("Propuesto → evaluado → en atención → atendido → cerrado, más descartado (con motivo) y reabierto. Para salir de Propuesto se exigen los campos de evaluación.")),
             ("impacto_propuesto", _("Propuesto"), _("Registrado o sugerido desde terreno. El equipo de cambio lo valida y completa su evaluación.")),
@@ -80,6 +81,7 @@ SECCIONES = [
     (
         _("Ruta"),
         [
+            ("modulo_ruta", _("Ruta"), _("Plan de actividades de los cuatro frentes, con lo planificado y lo ejecutado en el mismo registro. El registro de comunicaciones es un tipo de actividad.")),
             ("cumplimiento", _("Cumplimiento"), _("Se calcula solo: hecha a tiempo, hecha con retraso, no realizada (pasó la fecha y no se hizo), no planificada o pendiente.")),
             ("no_realizada", _("No realizada"), _("Actividad cuya fecha planificada ya pasó y todavía no está completada.")),
             ("no_planificada", _("No planificada"), _("Actividad que surgió sobre la marcha, sin fecha planificada.")),
@@ -91,6 +93,7 @@ SECCIONES = [
     (
         _("Bitácora"),
         [
+            ("modulo_bitacora", _("Bitácora"), _("Registro de tickets y consultas durante la implementación: fallas técnicas, dudas de conocimiento, problemas de adopción, de proceso o de comunicación, impactos no anticipados y sugerencias de mejora. Los registran capitanes y guías; los técnicos se derivan a TI.")),
             ("ticket_flujo", _("Estados de un ticket"), _("Nuevo → en clasificación → validado → (derivado a TI) → resuelto → cerrado. Solo los técnicos van a TI.")),
             ("ticket_nuevo", _("Nuevo"), _("Registrado; espera que un guía o el equipo de cambio lo tome para clasificarlo.")),
             ("ticket_validado", _("Validado"), _("Categoría confirmada. Los técnicos se derivan a TI; el resto lo resuelve el equipo.")),
@@ -107,6 +110,7 @@ SECCIONES = [
     (
         _("Formularios"),
         [
+            ("modulo_formularios", _("Formularios"), _("Verificación de competencias: cuestionarios que cada persona responde con su enlace personal y la evaluación práctica del líder de área, que certifica a quienes cumplen.")),
             ("enlace_personal", _("Enlace personal"), _("Cada persona responde con su propio enlace, sin cuenta. Se exporta para enviarlo desde el correo del cliente y vence en el plazo configurado.")),
             ("nota_minima", _("Nota mínima"), _("Puntaje sobre 100 que hay que alcanzar para aprobar.")),
             ("intentos", _("Intentos"), _("Cuántas veces puede responder cada persona. Cuenta el mejor resultado.")),
@@ -125,6 +129,7 @@ SECCIONES = [
     (
         _("Dashboard"),
         [
+            ("modulo_dashboard", _("Dashboard"), _("Indicadores por frente y alertas, alimentados en vivo por la Matriz, la Ruta, la Bitácora y los Formularios.")),
             ("avance_general", _("Avance general del proyecto"), _("Promedio de los cuatro frentes; cada frente es el promedio de sus indicadores en % que tienen datos. Provisional hasta que la metodología defina ponderaciones.")),
             ("indice_preparacion", _("Índice de preparación"), _("De 0 a 100 por grupo: promedio de sus impactos atendidos, la verificación y la certificación. Provisional.")),
             ("semaforo", _("Semáforo"), _("En meta, Atención o Bajo meta según los umbrales de cada indicador, siempre con ícono y texto. Los umbrales los define Administración en la configuración de indicadores.")),

@@ -247,6 +247,22 @@ class TestConversacion:
         with tenant_context(acme):
             assert "razonando" in Consulta.objects.get().error
 
+    def test_untagged_reasoning_cut_off_is_not_shown(self, client, login_as, ollama):
+        ollama.state["content"] = (
+            "Reference [1] talks about Atendido but does not mention a logbook.\n\n"
+            "So, since bitácora is not in the references, the correct response is to state"
+        )
+        ollama.state["done_reason"] = "length"
+        login_as()
+        html = ask(client, "¿Qué es la bitácora?").content.decode()
+        assert "logbook" not in html and "no respondió" in html
+
+    def test_follow_up_on_a_new_topic_finds_the_new_topic(self, client, login_as, ollama):
+        login_as()
+        ask(client, "¿Cuándo se considera atendido un impacto?")
+        ask(client, "¿Y qué es la bitácora?")
+        assert "Glosario: Bitácora" in ollama.calls[1]["body"]["messages"][-1]["content"]
+
     def test_asks_for_short_marked_answers(self, client, login_as, ollama):
         login_as()
         ask(client, "¿Qué es la ruta?")

@@ -233,27 +233,36 @@ def nombres_del_termino(titulo):
     return [set(palabras(p)) for p in partes if palabras(p)]
 
 
-def buscar(pregunta, lista_fuentes, k=5):
-    """The k passages that best match the question (BM25), best first; none if no word matches."""
+PESO_CONTEXTO = 0.3  # words of the previous question help, but never outweigh the new one
+
+
+def buscar(pregunta, lista_fuentes, k=5, contexto=""):
+    """The k passages that best match the question (BM25), best first; none if no word matches.
+
+    contexto: the previous question of a follow-up ("¿y quién lo cierra?"). Its words count
+    for less, and a term it names is not ranked first: the new question decides the topic.
+    """
     fragmentos = [f for fuente in lista_fuentes for f in fragmentar(fuente)]
     consulta = set(palabras(pregunta))
+    pesos = {w: PESO_CONTEXTO for w in palabras(contexto)} | {w: 1.0 for w in consulta}
     if not fragmentos or not consulta:
         return []
     docs = [Counter(palabras(f"{f.titulo} {f.texto}")) for f in fragmentos]
     n = len(docs)
     largo_medio = sum(sum(d.values()) for d in docs) / n or 1
-    df = Counter(w for d in docs for w in consulta if w in d)
+    df = Counter(w for d in docs for w in pesos if w in d)
     k1, b = 1.5, 0.75
     variantes = [nombres_del_termino(f.titulo) for f in fragmentos]
     puntajes = []
     for i, d in enumerate(docs):
         largo = sum(d.values())
         score = 0.0
-        for w in consulta:
+        for w, peso in pesos.items():
             tf = d.get(w, 0)
             if tf:
                 idf = math.log(1 + (n - df[w] + 0.5) / (df[w] + 0.5))
-                score += idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * largo / largo_medio))
+                bm25 = idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * largo / largo_medio))
+                score += peso * bm25
         # A defined term named in full in the question ("¿qué es un impacto?") goes first,
         # the more specific the term the higher.
         nombrados = [t for t in variantes[i] if t <= consulta]

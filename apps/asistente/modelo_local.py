@@ -134,8 +134,12 @@ def preguntar(pregunta, fragmentos, historial=()) -> Respuesta:
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
         raise NoDisponible(f"No se pudo consultar el modelo local: {e}") from e
 
-    texto = limpiar((datos.get("message") or {}).get("content", ""))
-    if not texto and datos.get("done_reason") == "length":
+    bruto = (datos.get("message") or {}).get("content", "")
+    texto = limpiar(bruto)
+    # Cut off at the length limit with no marked answer and no end of reasoning: what is
+    # there is reasoning, not an answer (a real answer is far shorter than the limit).
+    sin_respuesta = "<respuesta>" not in bruto and "</think>" not in bruto
+    if datos.get("done_reason") == "length" and (sin_respuesta or not texto):
         raise NoDisponible(
             "El modelo usó todo el espacio razonando y no llegó a responder. "
             "Usa un modelo sin razonamiento (ver ASISTENTE_MODELO en el README)."
