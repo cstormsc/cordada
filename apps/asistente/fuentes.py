@@ -26,6 +26,8 @@ SOLAPE_CHARS = 200
 MAX_TEXTO_CHARS = 400_000  # per document; the rest is ignored
 MAX_FILAS_EXCEL = 2000
 CACHE_SEGUNDOS = 30 * 24 * 3600
+PREFIJO_GLOSARIO = "Glosario: "
+BONO_TERMINO = 10  # above any ordinary word match
 
 # Formats whose text the assistant can read. Images and links are listed as not read.
 LEGIBLES = {"pdf", "txt", "csv", "docx", "pptx", "xlsx"}
@@ -74,7 +76,7 @@ def fuentes(client_slug):
         for key, term, definition in items:
             out.append(
                 Fuente(
-                    f"Glosario: {term}",
+                    f"{PREFIJO_GLOSARIO}{term}",
                     f"{term} ({seccion}): {definition}",
                     f"{guia_url}#{glosario.anchor(key)}",
                 )
@@ -230,6 +232,11 @@ def buscar(pregunta, lista_fuentes, k=5):
             if tf:
                 idf = math.log(1 + (n - df[w] + 0.5) / (df[w] + 0.5))
                 score += idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * largo / largo_medio))
+        # A defined term named in full in the question ("¿qué es un impacto?") goes first,
+        # the more specific the term the higher.
+        termino = set(palabras(fragmentos[i].titulo.removeprefix(PREFIJO_GLOSARIO)))
+        if termino and termino <= consulta:
+            score += BONO_TERMINO + len(termino)
         if score > 0:
             puntajes.append((score, i))
     puntajes.sort(key=lambda s: (-s[0], s[1]))

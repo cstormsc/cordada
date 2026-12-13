@@ -26,6 +26,7 @@ SECCIONES = [
     (
         _("Matriz de Impactos"),
         [
+            ("impacto", _("Impacto"), _("El efecto concreto que una iniciativa, proceso, herramienta o decisión genera en el día a día de las personas, equipos, sistemas y operaciones de una organización al pasar de un estado actual a un estado futuro.")),
             ("impacto_flujo", _("Ciclo de vida de un impacto"), _("Propuesto → evaluado → en atención → atendido → cerrado, más descartado (con motivo) y reabierto. Para salir de Propuesto se exigen los campos de evaluación.")),
             ("impacto_propuesto", _("Propuesto"), _("Registrado o sugerido desde terreno. El equipo de cambio lo valida y completa su evaluación.")),
             ("impacto_evaluado", _("Evaluado"), _("Validado y con lo necesario para gestionarlo: magnitud, responsable, fecha y criterio de cierre.")),

@@ -241,6 +241,22 @@ class TestFuentes:
         assert top[0].titulo == "Soporte"
         assert len(top) == 1  # no shared words, no passage
 
+    def test_a_defined_term_named_in_the_question_comes_first(self, acme):
+        with tenant_context(acme):
+            lista, _ = fuentes.fuentes("acme")
+        top = fuentes.buscar("¿Qué es un impacto?", lista)
+        assert {f.titulo for f in top[:2]} == {"Glosario: Impacto", "¿Qué es un impacto?"}
+        top = fuentes.buscar("¿Qué es un impacto descubierto?", lista)
+        assert top[0].titulo == "Glosario: Descubierto"  # the more specific term
+
+    def test_finds_the_topic_on_what_an_impact_covers(self, acme):
+        with tenant_context(acme):
+            lista, _ = fuentes.fuentes("acme")
+        top = fuentes.buscar("¿Qué abarca el impacto del cambio en las personas?", lista)
+        assert "¿Qué es un impacto?" in [f.titulo for f in top]
+        top = fuentes.buscar("¿Cuáles son los 10 aspectos del impacto del cambio?", lista)
+        assert any("Compensación" in f.texto for f in top)
+
     def test_accents_and_case_do_not_matter(self):
         lista = [fuentes.Fuente("Bitácora", "La BITÁCORA registra tickets.", "/b")]
         assert fuentes.buscar("bitacora", lista)

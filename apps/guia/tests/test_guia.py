@@ -72,6 +72,15 @@ class TestContent:
         assert "¿Qué logramos y cómo hacemos que se quede?" not in html  # lowercase in source
         assert "¿qué logramos y cómo hacemos que se quede?" in html  # Legado
 
+    def test_what_is_an_impact_comes_before_the_matrix(self, client, login_as):
+        login_as(Role.CAPITAN)
+        html = client.get(guia_url()).content.decode()
+        assert 'id="tema-que-es-un-impacto"' in html
+        assert html.index('id="tema-que-es-un-impacto"') < html.index('id="tema-matriz"')
+        assert "En la estructura y cultura" in html
+        assert "10 aspectos del impacto del cambio (Prosci)" in html
+        assert 'href="https://www.prosci.com/es/blog/definir-el-impacto-del-cambio"' in html
+
     def test_priority_matrix_matches_parte_b(self, client, login_as):
         """§3.4: rows from Crítico down to Bajo, columns Leve to Profundo."""
         login_as(Role.CAPITAN)
