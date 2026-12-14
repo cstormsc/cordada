@@ -62,6 +62,15 @@ class TestContent:
         assert 'id="escala-magnitud"' in html
         assert 'id="calculos"' in html
 
+    def test_each_topic_is_a_collapsible_card(self, client, login_as):
+        """Topics start closed; a link to one (#anchor) opens it via guia.js."""
+        login_as(Role.CAPITAN)
+        html = client.get(guia_url()).content.decode()
+        for anchor in ("catalogo-tiempo", "escala-magnitud", "calculos"):
+            assert f'<details class="panel guia-item" id="{anchor}">' in html
+        assert '<details class="panel guia-item" open' not in html
+        assert "js/guia.js" in html and 'data-guia-all="open"' in html
+
     def test_parte_a_is_loaded(self, client, login_as):
         login_as(Role.CAPITAN)
         html = client.get(guia_url()).content.decode()
