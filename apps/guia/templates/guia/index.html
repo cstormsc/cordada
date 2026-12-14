@@ -4,7 +4,7 @@
 {% block head %}<script src="{% asset 'js/guia.js' %}" defer></script>{% endblock %}
 {% block content %}
   <h1>{% translate "Guía de campo" %}</h1>
-  <p><a class="btn" href="{% url 'asistente:index' request.client.slug %}">{% translate "Pregúntale a la guía" %}</a></p>
+  {% include "guia/_pregunta.html" %}
 
   <nav class="panel toc" aria-label="{% translate 'Contenido' %}">
     <ul>

@@ -1,0 +1,52 @@
+{% load i18n %}
+<section class="guia-pregunta" aria-labelledby="guia-pregunta-titulo">
+  <div class="guia-pregunta-texto">
+    <p class="guia-pregunta-eyebrow">{% translate "Asistente de la guía" %}</p>
+    <h2 id="guia-pregunta-titulo">{% translate "¿Tienes una duda en la ruta?" %}</h2>
+    <p>{% translate "Pregunta en tus palabras sobre la metodología, el glosario o los documentos del cliente. Cada respuesta te dice de dónde sale." %}</p>
+    <a class="btn btn-lg" href="{% url 'asistente:index' request.client.slug %}">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      {% translate "Pregúntale a la guía" %}
+    </a>
+  </div>
+  <svg class="guia-pregunta-arte" viewBox="0 0 360 220" preserveAspectRatio="xMidYMax slice" role="img" aria-label="{% translate 'Una guía de montaña responde una pregunta junto al sendero' %}">
+    <defs>
+      <linearGradient id="gp-cielo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9e9f8"/><stop offset="1" stop-color="#f4f8fc"/></linearGradient>
+    </defs>
+    <rect width="360" height="220" fill="url(#gp-cielo)"/>
+    <circle cx="300" cy="46" r="18" fill="#f0e0c8"/>
+    <!-- far range -->
+    <path d="M0 150 70 92l38 28 52-58 62 64 40-30 98 72V220H0Z" fill="#aac8e6"/>
+    <!-- main peak -->
+    <path d="M40 220 172 58l150 162Z" fill="#6a89a7"/>
+    <path d="M172 58 147 89l12-4 13 11 12-12 13 6Z" fill="#fff"/>
+    <!-- summit flag -->
+    <path d="M172 58V36" stroke="#384959" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M173 37h15l-4 5 4 5h-15Z" fill="#e0bf94"/>
+    <!-- trail -->
+    <path d="M100 220c30-14 62-18 78-32s-26-22-6-38 40-12 18-34-8-30-18-40" fill="none" stroke="#f0e0c8" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 8"/>
+    <!-- foreground -->
+    <path d="M0 196c60-14 120-10 180 0s120 6 180-6v30H0Z" fill="#384959"/>
+    <!-- signpost -->
+    <g>
+      <path d="M70 200v-46" stroke="#c99a63" stroke-width="5" stroke-linecap="round"/>
+      <path d="M48 154h42l8 8-8 8H48Z" fill="#e0bf94"/>
+      <path d="M58 162h26" stroke="#384959" stroke-width="2" stroke-linecap="round" opacity="0.45"/>
+    </g>
+    <!-- speech bubble with question -->
+    <g>
+      <path d="M232 92h92a12 12 0 0 1 12 12v40a12 12 0 0 1-12 12h-58l-18 16v-16h-16a12 12 0 0 1-12-12v-40a12 12 0 0 1 12-12Z" fill="#fff" stroke="#384959" stroke-width="2"/>
+      <text x="278" y="133" text-anchor="middle" font-family="inherit" font-size="30" font-weight="700" fill="#384959">?</text>
+      <circle cx="300" cy="124" r="3" fill="#e0bf94"/><circle cx="312" cy="124" r="3" fill="#aac8e6"/>
+    </g>
+    <!-- guide with backpack -->
+    <g transform="translate(226 170)">
+      <rect x="-9" y="-4" width="10" height="18" rx="3" fill="#e0bf94"/>
+      <path d="M-2 -6h10a3 3 0 0 1 3 3v17H-5V-3a3 3 0 0 1 3-3Z" fill="#88bdf2"/>
+      <circle cx="3" cy="-13" r="6" fill="#f0e0c8"/>
+      <path d="M-4 -15a7 7 0 0 1 14 0Z" fill="#384959"/>
+      <path d="M8 0l9-10" stroke="#384959" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M-3 14v12M7 14v12" stroke="#384959" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </svg>
+</section>
