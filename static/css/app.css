@@ -671,8 +671,7 @@ form.directo label { display: flex; gap: 0.5rem; align-items: flex-start; }
 [data-estado="atendido"], [data-estado="resuelto"], [data-estado="completado"] { --dot: #3fa36b; }
 [data-estado="cerrado"], [data-estado="verificado"] { --dot: var(--ok); }
 [data-estado="descartado"] { --dot: #c3cbd4; }
-.state { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; font-weight: 550; padding: 0.08rem 0.55rem 0.08rem 0.45rem; border-radius: 99px; background: #edf0f3; color: var(--fg); white-space: nowrap; }
-.state::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--dot, var(--accent-mid)); }
+.state { display: inline-flex; align-items: center; font-size: 0.8rem; font-weight: 550; padding: 0.08rem 0.6rem; border-radius: 99px; background: #edf0f3; color: var(--fg); white-space: nowrap; }
 
 /* Page heads and sections */
 .page-head { align-items: flex-end; margin-bottom: 1.25rem; }
