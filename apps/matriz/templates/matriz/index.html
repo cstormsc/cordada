@@ -8,7 +8,7 @@
       {% include "matriz/_vista_toggle.html" with active="lista" %}
       <a href="{% url 'matriz:fotos' request.client.slug %}">{% translate "Fotos por etapa" %}</a>
       <a href="{% url 'matriz:exportar' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}">{% translate "Exportar a Excel" %}</a>
-      <a class="btn" href="{% url 'matriz:crear' request.client.slug %}">{% translate "Nuevo impacto" %}</a>
+      {% if can_create %}<a class="btn" href="{% url 'matriz:crear' request.client.slug %}">{% if can_edit %}{% translate "Nuevo impacto" %}{% else %}{% translate "Proponer un impacto" %}{% endif %}</a>{% endif %}
     </div>
   </div>
 

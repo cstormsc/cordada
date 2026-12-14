@@ -44,7 +44,7 @@
               <td class="nowrap">{{ p.codigo }}</td>
               <td>{{ p.titulo }}</td>
               <td>{% if p.grupo %}{{ p.grupo.name }}{% elif p.grupo_sugerido %}{{ p.grupo_sugerido }} <span class="muted small">({% translate "sugerido" %})</span>{% else %}—{% endif %}</td>
-              <td>{{ p.get_estado_display }}</td>
+              <td><span class="state" data-flujo="impacto" data-estado="{{ p.estado }}">{{ p.get_estado_display }}</span></td>
               <td class="nowrap">{{ p.created_at|date:"d/m/Y" }}</td>
             </tr>
           {% endfor %}

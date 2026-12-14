@@ -17,7 +17,7 @@
       <tr><td class="nowrap"><a href="{% url 'formularios:cuestionario' request.client.slug c.numero %}">{{ c.codigo }}</a></td>
         <td><a href="{% url 'formularios:cuestionario' request.client.slug c.numero %}">{{ c.titulo }}</a></td>
         <td>{{ c.impacto.codigo|default:"—" }}</td><td>{{ c.n_preguntas }}</td><td>{{ c.n_enlaces }}</td>
-        <td><span class="tag">{{ c.get_estado_display }}</span></td></tr>
+        <td><span class="state" data-flujo="publicacion" data-estado="{{ c.estado }}">{{ c.get_estado_display }}</span></td></tr>
     {% endfor %}</tbody>
   </table></div>
   {% else %}{% translate "Sin cuestionarios aún" as t %}{% translate "Todavía no hay cuestionarios. Con ellos se verifica que cada grupo esté listo para subir." as x %}{% include "includes/empty.html" with titulo=t texto=x %}{% endif %}

@@ -73,6 +73,7 @@ def index(request, client_slug):
             "filtro": filtro,
             "impactos": impactos,
             "can_edit": _can(request, Action.EDIT),
+            "can_create": _can(request, Action.EDIT) or _can(request, Action.PROPOSE),
             "querystring": request.GET.urlencode(),
             "resumen": {
                 "total": all_impactos.count(),
@@ -480,6 +481,7 @@ def tablero(request, client_slug):
     context = {
         "columns": [(estado, by_state[estado]) for estado in BOARD_COLUMNS],
         "can_edit": can_edit,
+        "can_create": can_edit or _can(request, Action.PROPOSE),
         "filtro": filtro,
         "querystring": request.GET.urlencode(),
     }

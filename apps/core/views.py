@@ -31,6 +31,7 @@ def perfil(request):
     accion = request.POST.get("accion") if request.method == "POST" else None
     datos = PerfilForm(request.POST if accion == "datos" else None, instance=request.user)
     clave = PasswordChangeForm(request.user, request.POST if accion == "clave" else None)
+    clave.fields["old_password"].widget.attrs.pop("autofocus", None)  # don't jump to the bottom
     if accion == "datos" and datos.is_valid():
         datos.save()
         messages.success(request, _("Datos guardados."))

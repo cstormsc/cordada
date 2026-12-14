@@ -12,7 +12,7 @@
       {% if lecciones %}<a class="btn secondary" href="{% url 'aprendizaje:vista_previa' request.client.slug curso.numero %}">{% translate "Vista previa" %}</a>{% endif %}
     </div>
   </div>
-  <p><span class="tag">{{ curso.get_estado_display }}</span>
+  <p><span class="state" data-flujo="publicacion" data-estado="{{ curso.estado }}">{{ curso.get_estado_display }}</span>
     <span class="muted">{{ lecciones|length }} {% translate "lección(es)" %}{% if minutos %} · {% blocktranslate %}unos {{ minutos }} min{% endblocktranslate %}{% endif %}{% if curso.fecha_limite %} · {% translate "fecha límite" %} {{ curso.fecha_limite|date:"SHORT_DATE_FORMAT" }}{% endif %}{% for i in impactos %}{% if forloop.first %} · {% translate "prepara" %} {% endif %}{{ i.codigo }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></p>
   {% if curso.descripcion %}<p>{{ curso.descripcion|linebreaksbr }}</p>{% endif %}
 
@@ -60,7 +60,7 @@
   <section class="panel">
     <h2>{% translate "Evaluación" %}</h2>
     {% if curso.evaluacion %}
-      <p><a href="{% url 'formularios:cuestionario' request.client.slug curso.evaluacion.numero %}">{{ curso.evaluacion.codigo }} {{ curso.evaluacion.titulo }}</a> <span class="tag">{{ curso.evaluacion.get_estado_display }}</span></p>
+      <p><a href="{% url 'formularios:cuestionario' request.client.slug curso.evaluacion.numero %}">{{ curso.evaluacion.codigo }} {{ curso.evaluacion.titulo }}</a> <span class="state" data-flujo="publicacion" data-estado="{{ curso.evaluacion.estado }}">{{ curso.evaluacion.get_estado_display }}</span></p>
       <p class="muted small">{% translate "La persona puede rendirla sin ver las lecciones si confirma que va directo; queda registrado. El curso se completa al aprobarla." %}</p>
     {% else %}
       <p class="muted">{% translate "Sin evaluación: el curso se completa al ver todas las lecciones obligatorias." %}</p>

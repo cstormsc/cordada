@@ -11,7 +11,7 @@
     {% csrf_token %}
     {% for ev in evaluaciones %}
       <fieldset class="panel{% if ev.estado == 'en_refuerzo' %} attention{% endif %}">
-        <legend>{{ ev.persona }} <span class="tag">{{ ev.get_estado_display }}</span></legend>
+        <legend>{{ ev.persona }} <span class="state" data-flujo="certificacion" data-estado="{{ ev.estado }}">{{ ev.get_estado_display }}</span></legend>
         {% for c, value in ev.cells %}
           <div class="crit-row">
             <span>{{ forloop.counter }}. {{ c.texto }}</span>

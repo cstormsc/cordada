@@ -85,6 +85,13 @@ class OpcionForm(forms.ModelForm):
         model = Opcion
         fields = ["texto", "correcta"]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        n = (self.prefix or "").rpartition("-")[2]
+        n = int(n) + 1 if n.isdigit() else ""
+        self.fields["texto"].widget.attrs["aria-label"] = _("Opción %s") % n
+        self.fields["correcta"].widget.attrs["aria-label"] = _("Opción %s es correcta") % n
+
 
 OpcionFormSet = forms.inlineformset_factory(
     Pregunta,

@@ -29,7 +29,7 @@
           </form>
           {% if grupos %}
           <form method="post" action="{% url 'matriz:resolver_grupo_sugerido' request.client.slug impacto.numero %}" class="row">{% csrf_token %}
-            <select name="grupo" required>
+            <select name="grupo" required aria-label="{% translate "Grupo existente" %}">
               <option value="">{% translate "Asignar a un grupo existente…" %}</option>
               {% for g in grupos %}<option value="{{ g.pk }}">{{ g.name }}</option>{% endfor %}
             </select>
@@ -130,7 +130,7 @@
       {% if descubierto %}<p class="msg msg-warning">{% translate "Impacto descubierto: está activo y no tiene actividades en la Ruta." %}</p>{% endif %}
       {% if actividades %}<ul class="list">
         {% for a in actividades %}<li><a href="{% url 'ruta:detalle' request.client.slug a.numero %}">{{ a.codigo }} · {{ a.titulo }}</a>
-          <span class="muted small">{{ a.frente }} · {{ a.get_estado_display }}</span></li>{% endfor %}
+          <span class="muted small">{{ a.frente }} <span class="state" data-flujo="actividad" data-estado="{{ a.estado }}">{{ a.get_estado_display }}</span></span></li>{% endfor %}
       </ul>{% elif not descubierto %}<p class="muted">{% translate "Sin actividades." %}</p>{% endif %}
     </section>
     {% endif %}

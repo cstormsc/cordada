@@ -145,3 +145,14 @@ class TestMove:
         impacto = make_impacto()
         client.force_login(equipo)
         assert client.get(self.url(impacto)).status_code == 405
+
+
+@pytest.mark.parametrize("view", ["", "lista/"])
+def test_create_button_only_for_who_can_create(client, equipo, member, acme, view):
+    sponsor, _ = member(Role.PATROCINADOR, client=acme, email="sponsor@example.com")
+    client.force_login(sponsor)
+    body = client.get(URL + view).content.decode()
+    assert "/c/acme/matriz/nuevo/" not in body
+    assert client.get(URL + "nuevo/").status_code == 403
+    client.force_login(equipo)
+    assert "Nuevo impacto" in client.get(URL + view).content.decode()

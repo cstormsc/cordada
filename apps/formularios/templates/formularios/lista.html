@@ -7,7 +7,7 @@
     <h1>{{ lista.titulo }}</h1>
     <a href="{% url 'formularios:seguimiento' request.client.slug lista.pk %}">{% translate "Seguimiento" %}</a>
   </div>
-  <p><span class="tag">{{ lista.get_estado_display }}</span> <span class="muted">{{ lista.impacto.codigo }} · {{ lista.impacto.titulo }}</span></p>
+  <p><span class="state" data-flujo="publicacion" data-estado="{{ lista.estado }}">{{ lista.get_estado_display }}</span> <span class="muted">{{ lista.impacto.codigo }} · {{ lista.impacto.titulo }}</span></p>
   <div class="grid-2">
     <section class="panel">
       <h2>{% translate "Criterios" %}</h2>

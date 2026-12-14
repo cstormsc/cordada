@@ -11,7 +11,7 @@
       {% if not c.is_draft and can_links %}<a class="btn" href="{% url 'formularios:enlaces' request.client.slug c.numero %}">{% translate "Enlaces" %}</a>{% endif %}
     </div>
   </div>
-  <p><span class="tag">{{ c.get_estado_display }}</span>
+  <p><span class="state" data-flujo="publicacion" data-estado="{{ c.estado }}">{{ c.get_estado_display }}</span>
     <span class="muted">{% translate "Aprueba con" %} {{ c.nota_minima|floatformat:"-2" }}/100{% ayuda "nota_minima" %} · {{ c.intentos }} {% translate "intento(s)" %}{% ayuda "intentos" %}{% if c.vence %} · {% translate "vence" %} {{ c.vence|date:"SHORT_DATE_FORMAT" }}{% endif %}{% if c.impacto %} · {% translate "verifica" %} {{ c.impacto.codigo }}{% endif %}</span></p>
 
   {% if totales %}
@@ -62,8 +62,13 @@
           {% endif %}
         </article>
       {% endfor %}
+      {% if c.is_draft and can_design %}
       <div class="row pts-total" x-data="{ t: 0 }" x-init="t = sum()" @pts.window="t = sum()">
         <span>{% translate "Total" %}: <strong{% if total != 100 %} class="error"{% endif %} x-text="t.toFixed(2)" :class="{ error: Math.abs(t - 100) > 0.001 }">{{ total|floatformat:"2" }}</strong> / 100</span>
+      {% else %}
+      <div class="row pts-total">
+        <span>{% translate "Total" %}: <strong{% if total != 100 %} class="error"{% endif %}>{{ total|floatformat:"-2" }}</strong> / 100</span>
+      {% endif %}
         {% if c.is_draft and can_design %}
           <span class="row">
             <button class="btn secondary">{% translate "Guardar puntos" %}</button>
