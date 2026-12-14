@@ -42,7 +42,7 @@ from apps.catalogs.models import (
 )
 from apps.core.models import Client, Invitation, Membership, Module, Role, User
 from apps.core.permissions import Action
-from apps.core.tenancy import tenant_context
+from apps.core.tenancy import TenantScopedModel, tenant_context
 from apps.dashboard.indicators import INDICATORS
 from apps.dashboard.models import IndicadorConfig, ValorManual
 from apps.formularios import certificacion, scoring
@@ -121,7 +121,7 @@ def purge():
                 if o.imagen
             ]
         order = [
-            "bitacora.TicketAfectado", "bitacora.TicketComentario", "bitacora.TicketTransicion",
+            "asistente.Consulta", "bitacora.TicketAfectado", "bitacora.TicketComentario", "bitacora.TicketTransicion",
             "bitacora.Ticket", "aprendizaje.LeccionVista", "aprendizaje.Inscripcion",
             "aprendizaje.Ajustes", "aprendizaje.Encabezado", "aprendizaje.BloqueItem", "aprendizaje.Bloque",
             "aprendizaje.Leccion",
@@ -138,6 +138,9 @@ def purge():
         Membership.objects.filter(client=client).delete()
         for label in order:
             apps.get_model(label).unscoped.filter(client=client).delete()
+        for model in apps.get_models():  # anything of this client a newer module added
+            if issubclass(model, TenantScopedModel) and hasattr(model, "unscoped"):
+                model.unscoped.filter(client=client).delete()
         for model in apps.get_models():  # history rows of this client's records
             if model.__name__.startswith("Historical") and "client" in [
                 f.name for f in model._meta.fields
