@@ -752,3 +752,19 @@ td.col-main > a:hover { color: var(--accent); text-decoration: underline; }
   .before-after-arrow { transform: rotate(90deg); justify-self: center; }
 }
 .panel h2.mt { margin-top: 1.1rem; }
+
+/* Board columns: light to dark along the lifecycle, so each state reads apart at a glance */
+.kboard { --col-1: #e8edf2; --col-2: #dae3ec; --col-3: #ccd9e6; --col-4: #bccddf; --col-5: #a9bfd5; --col-6: #96b0ca; --col-7: #84a2c0; }
+.kcol { background: var(--col-bg, #eaeef2); }
+.kcol:nth-child(1) { --col-bg: var(--col-1); }
+.kcol:nth-child(2) { --col-bg: var(--col-2); }
+.kcol:nth-child(3) { --col-bg: var(--col-3); }
+.kcol:nth-child(4) { --col-bg: var(--col-4); }
+.kcol:nth-child(5) { --col-bg: var(--col-5); }
+.kcol:nth-child(6) { --col-bg: var(--col-6); }
+.kcol:nth-child(7) { --col-bg: var(--col-7); }
+.kcol[data-estado="descartado"] { --col-bg: #e6e7e9; }  /* out of the flow: neutral grey */
+.kcol-head { color: #1b2631; }
+.kcount { background: rgb(255 255 255 / 0.85); color: #3d4853; }
+.kcol-empty { border-color: rgb(56 73 89 / 0.3); color: #3d4853; }
+.kboard.dragging .kcol.drop-ok { background: var(--col-bg); border: 2px solid var(--accent); box-shadow: 0 0 0 3px rgb(136 189 242 / 0.45); }
