@@ -70,6 +70,7 @@ class TestContent:
             assert f'<details class="panel guia-item" id="{anchor}">' in html
         assert '<details class="panel guia-item" open' not in html
         assert "js/guia.js" in html and 'data-guia-all="open"' in html
+        assert 'id="guia-q"' in html and 'role="search"' in html
 
     def test_parte_a_is_loaded(self, client, login_as):
         login_as(Role.CAPITAN)

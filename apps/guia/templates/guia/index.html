@@ -17,10 +17,16 @@
       <li><a href="#documentos">{% translate "Documentos del cliente" %}</a></li>
     </ul>
   </nav>
-  <p class="guia-toggle-all row">
+  <div class="guia-tools" role="search">
+    <label class="guia-search">
+      <span class="visually-hidden">{% translate "Buscar en la guía" %}</span>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m13 13 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input type="search" id="guia-q" placeholder="{% translate 'Buscar en la guía: impacto, severidad, capitán…' %}" autocomplete="off">
+    </label>
     <button type="button" class="btn secondary small" data-guia-all="open">{% translate "Abrir todo" %}</button>
     <button type="button" class="btn secondary small" data-guia-all="close">{% translate "Cerrar todo" %}</button>
-  </p>
+  </div>
+  <p class="guia-search-status muted small" id="guia-status" aria-live="polite" hidden></p>
 
   {% if temas %}
     <section id="metodologia">
