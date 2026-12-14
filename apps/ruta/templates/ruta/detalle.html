@@ -7,7 +7,7 @@
     <h1><span class="muted">{{ actividad.codigo }}</span> {{ actividad.titulo }}</h1>
     {% if can_edit %}<a class="btn" href="{% url 'ruta:editar' request.client.slug actividad.numero %}">{% translate "Editar" %}</a>{% endif %}
   </div>
-  <p class="object-meta"><span class="state" data-estado="{{ actividad.estado }}">{{ actividad.get_estado_display }}</span> {% cumplimiento cumplimiento %}{% ayuda "cumplimiento" %}</p>
+  <p class="object-meta"><span class="state" data-flujo="actividad" data-estado="{{ actividad.estado }}">{{ actividad.get_estado_display }}</span> {% cumplimiento cumplimiento %}{% ayuda "cumplimiento" %}</p>
   {% if not actividad.impactos.exists %}<p class="msg msg-warning">{% translate "Actividad huérfana: no responde a ningún impacto de la matriz." %}</p>{% endif %}
 
   <div class="object-layout">
@@ -22,7 +22,7 @@
     <section class="panel">
       <h2>{% translate "Impactos a los que responde" %}</h2>
       {% if impactos %}<ul class="list">
-        {% for i in impactos %}<li><a href="{% url 'matriz:detalle' request.client.slug i.numero %}">{{ i.codigo }} · {{ i.titulo }}</a> <span class="state" data-estado="{{ i.estado }}">{{ i.get_estado_display }}</span></li>{% endfor %}
+        {% for i in impactos %}<li><a href="{% url 'matriz:detalle' request.client.slug i.numero %}">{{ i.codigo }} · {{ i.titulo }}</a> <span class="state" data-flujo="impacto" data-estado="{{ i.estado }}">{{ i.get_estado_display }}</span></li>{% endfor %}
       </ul>{% else %}<p class="muted">{% translate "Ninguno." %}</p>{% endif %}
     </section>
     {% endif %}

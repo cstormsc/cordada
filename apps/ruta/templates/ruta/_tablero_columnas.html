@@ -1,5 +1,5 @@
 {% load i18n ruta_tags %}
-<div id="board" class="kboard" data-group="actividades"
+<div id="board" class="kboard" data-group="actividades" data-flujo="actividad"
      {% if can_edit %}data-editable="1" data-move-url="{% url 'ruta:mover' request.client.slug 0 %}"{% endif %}
      data-refresh-url="{% url 'ruta:tablero' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}">
   {% for estado, actividades in columns %}

@@ -44,7 +44,7 @@
         <td>{{ impacto.grupo|default:"" }}{% if not impacto.grupo and impacto.grupo_sugerido %}<span class="muted">{{ impacto.grupo_sugerido }} ({% translate "sugerido" %})</span>{% endif %}</td>
         <td class="nowrap">{% include "matriz/_badges.html" %}</td>
         <td>{{ impacto.get_riesgo_nivel_display|default:"" }}</td>
-        <td><span class="state" data-estado="{{ impacto.estado }}">{{ impacto.get_estado_display }}</span></td>
+        <td><span class="state" data-flujo="impacto" data-estado="{{ impacto.estado }}">{{ impacto.get_estado_display }}</span></td>
         <td>{{ impacto.responsable.display_name|default:"" }}</td>
         <td class="nowrap">{{ impacto.fecha_compromiso|date:"SHORT_DATE_FORMAT"|default:"" }}</td>
       </tr>

@@ -1,5 +1,5 @@
 {% load i18n guia %}
-<div id="board" class="kboard" data-group="impactos"
+<div id="board" class="kboard" data-group="impactos" data-flujo="impacto"
      {% if can_edit %}data-editable="1" data-move-url="{% url 'matriz:mover' request.client.slug 0 %}"{% endif %}
      data-refresh-url="{% url 'matriz:tablero' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}">
   {% for estado, impactos in columns %}

@@ -11,7 +11,7 @@
     {% endif %}
   </div>
   <p class="object-meta">
-    <span class="state" data-estado="{{ impacto.estado }}">{{ impacto.get_estado_display }}</span>{% ayuda "impacto_"|add:impacto.estado %}
+    <span class="state" data-flujo="impacto" data-estado="{{ impacto.estado }}">{{ impacto.get_estado_display }}</span>{% ayuda "impacto_"|add:impacto.estado %}
     {% include "matriz/_badges.html" %}
   </p>
   {% if impacto.alerta_severidad %}<p class="msg msg-error">{% translate "Alerta: severidad extrema." %} {% ayuda "severidad_extrema" %}</p>{% endif %}
@@ -96,7 +96,7 @@
           {% if dependencias %}<ul class="list">
             {% for d in dependencias %}<li>
               <span><a href="{% url 'matriz:detalle' request.client.slug d.depende_de.numero %}">{{ d.depende_de.codigo }} · {{ d.depende_de.titulo }}</a>
-                <span class="tag">{{ d.depende_de.get_estado_display }}</span></span>
+                <span class="state" data-flujo="impacto" data-estado="{{ d.depende_de.estado }}">{{ d.depende_de.get_estado_display }}</span></span>
               {% if can_link %}<form method="post" action="{% url 'matriz:quitar_dependencia' request.client.slug impacto.numero d.pk %}">{% csrf_token %}
                 <button class="link danger small">{% translate "Quitar" %}</button></form>{% endif %}
             </li>{% endfor %}
@@ -115,7 +115,7 @@
         <div>
           <h3>{% translate "Dependen de este" %}</h3>
           {% if dependientes %}<ul class="list">
-            {% for d in dependientes %}<li><a href="{% url 'matriz:detalle' request.client.slug d.numero %}">{{ d.codigo }} · {{ d.titulo }}</a> <span class="state" data-estado="{{ d.estado }}">{{ d.get_estado_display }}</span></li>{% endfor %}
+            {% for d in dependientes %}<li><a href="{% url 'matriz:detalle' request.client.slug d.numero %}">{{ d.codigo }} · {{ d.titulo }}</a> <span class="state" data-flujo="impacto" data-estado="{{ d.estado }}">{{ d.get_estado_display }}</span></li>{% endfor %}
           </ul>{% else %}<p class="muted">{% translate "Ninguno." %}</p>{% endif %}
         </div>
       </div>

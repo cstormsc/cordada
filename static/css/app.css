@@ -753,18 +753,29 @@ td.col-main > a:hover { color: var(--accent); text-decoration: underline; }
 }
 .panel h2.mt { margin-top: 1.1rem; }
 
-/* Board columns: light to dark along the lifecycle, so each state reads apart at a glance */
-.kboard { --col-1: #e8edf2; --col-2: #dae3ec; --col-3: #ccd9e6; --col-4: #bccddf; --col-5: #a9bfd5; --col-6: #96b0ca; --col-7: #84a2c0; }
-.kcol { background: var(--col-bg, #eaeef2); }
-.kcol:nth-child(1) { --col-bg: var(--col-1); }
-.kcol:nth-child(2) { --col-bg: var(--col-2); }
-.kcol:nth-child(3) { --col-bg: var(--col-3); }
-.kcol:nth-child(4) { --col-bg: var(--col-4); }
-.kcol:nth-child(5) { --col-bg: var(--col-5); }
-.kcol:nth-child(6) { --col-bg: var(--col-6); }
-.kcol:nth-child(7) { --col-bg: var(--col-7); }
-.kcol[data-estado="descartado"] { --col-bg: #e6e7e9; }  /* out of the flow: neutral grey */
+/* Lifecycle shades: one blue-grey step per state, light to dark, shared by the board
+   columns and the status chips in lists and detail pages (data-flujo names the lifecycle). */
+:root { --col-1: #e8edf2; --col-2: #dae3ec; --col-3: #ccd9e6; --col-4: #bccddf; --col-5: #a9bfd5; --col-6: #96b0ca; --col-7: #84a2c0; --col-out: #e6e7e9; }
+[data-flujo="impacto"] .kcol[data-estado="propuesto"], .state[data-flujo="impacto"][data-estado="propuesto"] { --step: var(--col-1); }
+[data-flujo="impacto"] .kcol[data-estado="evaluado"], .state[data-flujo="impacto"][data-estado="evaluado"] { --step: var(--col-2); }
+[data-flujo="impacto"] .kcol[data-estado="en_atencion"], .state[data-flujo="impacto"][data-estado="en_atencion"] { --step: var(--col-3); }
+[data-flujo="impacto"] .kcol[data-estado="atendido"], .state[data-flujo="impacto"][data-estado="atendido"] { --step: var(--col-4); }
+[data-flujo="impacto"] .kcol[data-estado="cerrado"], .state[data-flujo="impacto"][data-estado="cerrado"] { --step: var(--col-5); }
+[data-flujo="impacto"] .kcol[data-estado="reabierto"], .state[data-flujo="impacto"][data-estado="reabierto"] { --step: var(--col-6); }
+[data-flujo="actividad"] .kcol[data-estado="no_iniciado"], .state[data-flujo="actividad"][data-estado="no_iniciado"] { --step: var(--col-1); }
+[data-flujo="actividad"] .kcol[data-estado="en_curso"], .state[data-flujo="actividad"][data-estado="en_curso"] { --step: var(--col-2); }
+[data-flujo="actividad"] .kcol[data-estado="completado"], .state[data-flujo="actividad"][data-estado="completado"] { --step: var(--col-3); }
+[data-flujo="actividad"] .kcol[data-estado="verificado"], .state[data-flujo="actividad"][data-estado="verificado"] { --step: var(--col-4); }
+[data-flujo="ticket"] .kcol[data-estado="nuevo"], .state[data-flujo="ticket"][data-estado="nuevo"] { --step: var(--col-1); }
+[data-flujo="ticket"] .kcol[data-estado="en_clasificacion"], .state[data-flujo="ticket"][data-estado="en_clasificacion"] { --step: var(--col-2); }
+[data-flujo="ticket"] .kcol[data-estado="validado"], .state[data-flujo="ticket"][data-estado="validado"] { --step: var(--col-3); }
+[data-flujo="ticket"] .kcol[data-estado="derivado_ti"], .state[data-flujo="ticket"][data-estado="derivado_ti"] { --step: var(--col-4); }
+[data-flujo="ticket"] .kcol[data-estado="resuelto"], .state[data-flujo="ticket"][data-estado="resuelto"] { --step: var(--col-5); }
+[data-flujo="ticket"] .kcol[data-estado="cerrado"], .state[data-flujo="ticket"][data-estado="cerrado"] { --step: var(--col-6); }
+[data-flujo="impacto"] .kcol[data-estado="descartado"], .state[data-flujo="impacto"][data-estado="descartado"] { --step: var(--col-out); }
+.kcol { background: var(--step, #eaeef2); }
+.state[data-flujo] { background: var(--step, #edf0f3); color: #1b2631; }
 .kcol-head { color: #1b2631; }
 .kcount { background: rgb(255 255 255 / 0.85); color: #3d4853; }
 .kcol-empty { border-color: rgb(56 73 89 / 0.3); color: #3d4853; }
-.kboard.dragging .kcol.drop-ok { background: var(--col-bg); border: 2px solid var(--accent); box-shadow: 0 0 0 3px rgb(136 189 242 / 0.45); }
+.kboard.dragging .kcol.drop-ok { background: var(--step, #eaeef2); border: 2px solid var(--accent); box-shadow: 0 0 0 3px rgb(136 189 242 / 0.45); }

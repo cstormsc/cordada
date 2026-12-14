@@ -21,7 +21,7 @@
         <td>{% with n=a.grupos.all|length %}{% if n > 2 %}<span title="{{ a.grupos.all|join:', ' }}">{{ a.grupos.all.0 }} <span class="tag">+{{ n|add:"-1" }}</span></span>{% else %}{{ a.grupos.all|join:", " }}{% endif %}{% endwith %}</td>
         <td class="nowrap">{{ a.fecha_planificada|date:"SHORT_DATE_FORMAT"|default:"—" }}</td>
         <td class="nowrap">{{ a.fecha_real|date:"SHORT_DATE_FORMAT"|default:"—" }}</td>
-        <td><span class="state" data-estado="{{ a.estado }}">{{ a.get_estado_display }}</span></td>
+        <td><span class="state" data-flujo="actividad" data-estado="{{ a.estado }}">{{ a.get_estado_display }}</span></td>
         <td>{% cumplimiento a.cumplimiento %}</td>
         <td>{{ a.responsable.display_name|default:"" }}</td>
       </tr>

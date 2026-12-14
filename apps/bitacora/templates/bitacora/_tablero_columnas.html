@@ -1,5 +1,5 @@
 {% load i18n %}
-<div id="board" class="kboard" data-group="tickets"
+<div id="board" class="kboard" data-group="tickets" data-flujo="ticket"
      {% if can_move %}data-editable="1" data-move-url="{% url 'bitacora:mover' request.client.slug 0 %}"{% endif %}
      data-refresh-url="{% url 'bitacora:tablero' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}">
   {% for estado, tickets in columns %}
