@@ -16,6 +16,20 @@ DESCRIPTIONS = {
     Module.GUIA: _("Metodología, escalas, plantillas y documentos"),
 }
 
+# The order the work happens in: map the impacts, plan the route, prepare people,
+# verify they are ready, support them after go-live, follow the indicators. The field
+# guide is reference material for every step, so it goes apart, last.
+ORDER = [
+    Module.MATRIZ,
+    Module.RUTA,
+    Module.APRENDIZAJE,
+    Module.FORMULARIOS,
+    Module.BITACORA,
+    Module.DASHBOARD,
+    Module.GUIA,
+]
+REFERENCE = {Module.GUIA}
+
 # Main page of each module; the namespace marks the module as current in the navigation.
 ENTRY = {
     Module.MATRIZ: "matriz:tablero",
@@ -37,8 +51,7 @@ def module_links(membership):
     role = membership.role
     form_actions = role_actions(role, Module.FORMULARIOS)
     links = []
-    for module in visible_modules(membership):
-        module = Module(module)
+    for module in sorted(map(Module, visible_modules(membership)), key=ORDER.index):
         title, desc, url_name = module.label, DESCRIPTIONS[module], ENTRY[module]
         if module == Module.MATRIZ and Action.VIEW not in role_actions(role, Module.MATRIZ):
             title = _("Proponer un impacto")
@@ -53,7 +66,15 @@ def module_links(membership):
             role, Module.APRENDIZAJE
         ):
             continue
-        links.append({"module": module, "title": title, "desc": desc, "url_name": url_name})
+        links.append(
+            {
+                "module": module,
+                "title": title,
+                "desc": desc,
+                "url_name": url_name,
+                "reference": module in REFERENCE,
+            }
+        )
     return links
 
 

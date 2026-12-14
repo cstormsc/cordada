@@ -45,6 +45,7 @@
         </a>
         <p class="sidenav-label">{% translate "Módulos" %}</p>
         {% for item in nav_modules %}
+          {% if item.reference %}<p class="sidenav-label">{% translate "Referencia" %}</p>{% endif %}
           <a href="{{ item.href }}" class="sidenav-link"{% if item.active %} aria-current="page"{% endif %} title="{{ item.desc }}">
             {% include "core/_module_icon.html" with module=item.module small=True %}
             <span>{{ item.title }}</span>
