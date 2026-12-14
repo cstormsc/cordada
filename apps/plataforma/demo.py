@@ -724,8 +724,7 @@ class Builder:
         c = Cuestionario.objects.create(
             titulo=titulo, impacto=impacto, nota_minima=Decimal("80"), intentos=2,
             vence=day(30), creado_por=self.u[by],
-            instrucciones="Responde según lo aprendido en la formación. Tus respuestas son "
-            "confidenciales, no anónimas.",
+            instrucciones="Responde según lo aprendido en la formación.",
         )  # fmt: skip
         puntos = scoring.equal_split(len(preguntas))
         for i, (texto, tipo, opciones) in enumerate(preguntas):

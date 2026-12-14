@@ -68,8 +68,8 @@ body { margin: 0; line-height: 1.5; background: var(--bg); font-size: 0.95rem; }
 .sidenav-scrim { display: none; }
 @media (max-width: 56rem) {
   .nav-toggle { display: inline-flex; }
-  .sidenav { position: fixed; left: 0; z-index: 40; transform: translateX(-100%); transition: transform 0.18s ease; box-shadow: var(--shadow-lg); }
-  .sidenav.open { transform: none; }
+  .sidenav { position: fixed; left: 0; z-index: 40; transform: translateX(-100%); transition: transform 0.18s ease; }
+  .sidenav.open { transform: none; box-shadow: var(--shadow-lg); }
   .sidenav-scrim { display: block; position: fixed; inset: var(--topbar-h) 0 0 0; z-index: 35; background: rgb(31 41 51 / 0.3); }
 }
 @media (prefers-reduced-motion: reduce) { .sidenav { transition: none; } }
@@ -139,6 +139,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 1r
 }
 
 .cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.85rem; }
+.cards > li { display: flex; flex-direction: column; }
+.cards > li > .card { flex: 1; }
 .card { display: flex; flex-direction: column; gap: 0.25rem; padding: 1.1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; color: inherit; box-shadow: var(--shadow-sm); transition: box-shadow 0.15s ease, border-color 0.15s, transform 0.15s ease; }
 a.card:hover { border-color: var(--accent-soft); box-shadow: var(--shadow); transform: translateY(-1px); }
 .card-icon { display: grid; grid-template-columns: 40px 1fr; gap: 0.15rem 0.85rem; align-items: start; }
@@ -198,7 +200,9 @@ td select { width: auto; }
 .filters .btn { min-height: 2.15rem; }
 
 fieldset.panel { margin: 0 0 1rem; }
-fieldset.panel legend { font-weight: 650; padding: 0 0.3rem; }
+/* The question sits inside its card, not on the border */
+fieldset.panel legend { float: left; width: 100%; padding: 0; margin: 0 0 0.5rem; font-weight: 650; }
+fieldset.panel legend + * { clear: both; }
 .form textarea { width: 100%; }
 .form input[type=checkbox] { margin-right: 0.4rem; }
 .scale-def { margin: 0.35rem 0 0; padding: 0.45rem 0.7rem; background: var(--tint); border-left: 3px solid var(--accent-mid); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; font-size: 0.9rem; }
@@ -375,7 +379,7 @@ fieldset.panel li label { display: flex; gap: 0.5rem; align-items: flex-start; p
 .tile-info dl { margin: 0.4rem 0 0; font-size: 0.8rem; }
 .tile-info dt { color: var(--muted); }
 .tile-info dd { margin: 0 0 0.3rem; }
-.status { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.82rem; color: #0b0b0b; }
+.status { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.82rem; color: #0b0b0b; white-space: nowrap; flex: none; }
 .status-icon { display: inline-grid; place-items: center; width: 1.1rem; height: 1.1rem; border-radius: 50%; font-size: 0.7rem; font-weight: 700; color: #fff; }
 .status-good .status-icon { background: #0ca30c; }
 .status-warning .status-icon { background: #fab219; color: #0b0b0b; }
@@ -786,3 +790,21 @@ td.col-main > a:hover { color: var(--accent); text-decoration: underline; }
 
 /* Tables tucked in a chart's "Ver tabla" scroll on narrow screens */
 .chart-card details, details.tile-info { overflow-x: auto; }
+
+/* Phones: filters in two columns so the board starts within the first screen */
+@media (max-width: 40rem) {
+  .filters { display: grid; grid-template-columns: 1fr 1fr; }
+  .filters > * { min-width: 0; }
+  .filters input:not([type=checkbox]), .filters select { width: 100%; max-width: none; min-width: 0; }
+  .filters label:has(input[type=search]), .filters label:has(input[type=text]), .filters .btn { grid-column: 1 / -1; }
+  .filters label:has(input[type=checkbox]) { justify-self: start; }
+}
+
+/* Checkbox groups inside forms (e.g. groups of an activity) */
+form fieldset:not(.panel) { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0.6rem 0.9rem 0.4rem; margin: 0.3rem 0 0.6rem; }
+form fieldset:not(.panel) legend { padding: 0 0.3rem; font-weight: 600; }
+/* Long checkbox lists scroll inside their box */
+form fieldset:not(.panel):has(input[name=impactos]) > div { max-height: 15rem; overflow-y: auto; }
+/* Fieldsets shrink with the screen; long file names wrap */
+fieldset { min-width: 0; }
+form a { overflow-wrap: anywhere; }

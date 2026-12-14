@@ -152,7 +152,7 @@ class TestViews:
             complete=True, tiempo=SystemCatalogItem.objects.get(catalog="tiempo", code="travesia")
         )
         body = client.get(f"{BASE}nueva/?impacto={impacto.numero}").content.decode()
-        assert f'value="{impacto.pk}" selected' in body
+        assert re.search(rf'name="impactos" value="{impacto.pk}"[^>]* checked', body)
         response = client.post(
             f"{BASE}nueva/",
             {
