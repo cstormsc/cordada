@@ -1,5 +1,5 @@
 {% load i18n guia %}
-<div id="board" class="kboard"
+<div id="board" class="kboard" data-group="impactos" data-flujo="impacto"
      {% if can_edit %}data-editable="1" data-move-url="{% url 'matriz:mover' request.client.slug 0 %}"{% endif %}
      data-refresh-url="{% url 'matriz:tablero' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}">
   {% for estado, impactos in columns %}
@@ -12,7 +12,7 @@
       </header>
       <div class="kcol-cards" data-estado="{{ estado }}">
         {% for i in impactos %}
-          <article class="kcard" data-numero="{{ i.numero }}"{% if can_edit %} data-allowed="{{ i.allowed }}" data-needs-reason="{{ i.needs_reason }}"{% endif %}>
+          <article class="kcard" data-numero="{{ i.numero }}" data-prio="{{ i.prioridad|default:'' }}"{% if can_edit %} data-allowed="{{ i.allowed }}" data-needs-reason="{{ i.needs_reason }}"{% endif %}>
             <div class="kcard-top">
               <a href="{% url 'matriz:detalle' request.client.slug i.numero %}" class="muted small">{{ i.codigo }}</a>
               {% include "matriz/_badges.html" with impacto=i %}
@@ -30,6 +30,8 @@
               {% if i.descubierto %}<span class="flag warn">{% translate "Descubierto" %}</span>{% elif i.n_actividades %}<span class="flag">{{ i.n_actividades }} {% translate "act." %}</span>{% endif %}
             </div>
           </article>
+        {% empty %}
+          <p class="kcol-empty">{% translate "Sin impactos" %}</p>
         {% endfor %}
       </div>
     </section>

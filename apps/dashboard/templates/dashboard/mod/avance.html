@@ -1,5 +1,5 @@
 {% load i18n dashboard_tags guia %}{% with t=m.tile %}
-<div class="panel avance" id="{{ t.indicator.key }}">
+<div class="panel avance-general" id="{{ t.indicator.key }}">
   <div class="avance-head">
     <h2 id="mod-avance">{{ t.indicator.nombre }} {% ayuda "avance_general" %}</h2>
     {% if t.indicator.provisional %}<span class="tag small">{% translate "provisional" %}</span>{% endif %}

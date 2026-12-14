@@ -197,6 +197,8 @@ class TestBloques:
         assert [b.orden for b in bs] == list(range(1, 8))
         assert bs[1].url == "https://youtu.be/dQw4w9WgXcQ"
         assert [(i.orden, i.titulo) for i in bs[5].items.all()] == [(1, "Abrir"), (2, "Cobrar")]
+        editor = client.get(f"{base(c)}lecciones/{leccion.pk}/")
+        assert editor.status_code == 200  # the editor checks blocks that have items
 
         r = client.get(f"{base(c)}archivos/{bs[3].pk}/")
         assert r.status_code == 200 and "inline" in r["Content-Disposition"]

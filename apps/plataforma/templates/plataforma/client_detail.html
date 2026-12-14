@@ -2,7 +2,7 @@
 {% load i18n %}
 {% block title %}{{ client.name }} · {% translate "Plataforma" %}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'plataforma:client_list' %}">← {% translate "Clientes" %}</a></p>
+  <p class="backlink"><a href="{% url 'plataforma:client_list' %}">← {% translate "Clientes" %}</a></p>
   <h1>{{ client.name }}{% if not client.is_active %} <span class="tag">{% translate "Inactivo" %}</span>{% endif %}</h1>
 
   <div class="grid-2">
@@ -56,7 +56,7 @@
           <td>
             <form method="post" action="{% url 'plataforma:membership_update' client.slug m.pk %}" class="inline">
               {% csrf_token %}
-              <select name="role" onchange="this.form.submit()">
+              <select name="role" onchange="this.form.submit()" aria-label="{% translate "Rol" %}">
                 {% for value, label in roles %}
                   <option value="{{ value }}"{% if value == m.role %} selected{% endif %}>{{ label }}</option>
                 {% endfor %}

@@ -1,0 +1,30 @@
+{% load i18n guia %}
+<div class="row">
+  <h1>{% translate "Bitácora" %}</h1>
+  <div class="page-actions">
+    <nav class="segmented" aria-label="{% translate 'Vista' %}">
+      <a href="{% url 'bitacora:tablero' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}"{% if board %} aria-current="page"{% endif %}>{% translate "Tablero" %}</a>
+      <a href="{% url 'bitacora:index' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}"{% if not board %} aria-current="page"{% endif %}>{% translate "Lista" %}</a>
+    </nav>
+    {% if sees_ti %}<a href="{% url 'bitacora:ti' request.client.slug %}">{% translate "Vista TI en vivo" %}</a>{% endif %}
+    {% if sees_all %}
+      <a href="{% url 'bitacora:metricas' request.client.slug %}">{% translate "Métricas" %}</a>
+      <a href="{% url 'bitacora:exportar' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}">{% translate "Exportar a Excel" %}</a>
+    {% endif %}
+    {% if can_register %}<a class="btn" href="{% url 'bitacora:crear' request.client.slug %}">{% translate "Registrar ticket" %}</a>{% endif %}
+  </div>
+</div>
+{% if not sees_all %}<p class="muted">{% translate "Ves los tickets que registraste y los de tus grupos. Si tu problema ya está, ábrelo y marca «A mí también me pasa» en vez de registrarlo de nuevo." %}</p>{% endif %}
+
+{% if resumen %}
+<ul class="stats">
+  <li class="{% if resumen.nuevos %}warn{% endif %}"><a href="?estado=nuevo"><strong>{{ resumen.nuevos }}</strong> {% translate "nuevos por clasificar" %}</a>{% ayuda "ticket_nuevo" %}</li>
+  <li><a href="?estado=derivado_ti"><strong>{{ resumen.en_ti }}</strong> {% translate "en TI" %}</a>{% ayuda "ticket_derivado_ti" %}</li>
+  <li class="{% if resumen.sin_validar %}warn{% endif %}"><a href="?sin_validar=on"><strong>{{ resumen.sin_validar }}</strong> {% translate "derivados sin validar" %}</a>{% ayuda "fallo_grave" %}</li>
+</ul>
+<form method="get" class="filters">
+  {% for field in filtro %}{% if not board or field.name != "estado" %}<label>{{ field.label }}{{ field }}</label>{% endif %}{% endfor %}
+  <button type="submit" class="btn secondary">{% translate "Filtrar" %}</button>
+  {% if querystring %}<a href="{{ request.path }}">{% translate "Limpiar" %}</a>{% endif %}
+</form>
+{% endif %}

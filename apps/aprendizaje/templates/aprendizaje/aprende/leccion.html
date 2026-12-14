@@ -6,7 +6,7 @@
 {% block banner %}{% include "aprendizaje/aprende/_banner.html" %}{% endblock %}
 {% block content %}
   {% include "aprendizaje/aprende/_preview.html" %}
-  <p><a href="{{ portada }}">← {{ curso.titulo }}</a></p>
+  <p class="backlink"><a href="{{ portada }}">← {{ curso.titulo }}</a></p>
   <p class="muted small">{% if expedicion %}{{ item.campo }} · {{ item.altura|floatformat:"0g" }} m · {% endif %}{% blocktranslate %}Lección {{ numero }} de {{ total }}{% endblocktranslate %}{% if leccion.minutos %} · {{ leccion.minutos }} min{% endif %}{% if not leccion.obligatoria %} · {% translate "opcional" %}{% endif %}</p>
   <h1>{{ leccion.titulo }}</h1>
   {% if preview and item.faltan %}<p class="msg">{% translate "La persona verá esta lección bloqueada hasta ver" %}: {% for d in item.faltan %}{{ d.titulo }}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>{% endif %}

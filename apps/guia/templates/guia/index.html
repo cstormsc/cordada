@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% load i18n guia %}
+{% load i18n guia assets %}
 {% block title %}{% translate "Guía de campo" %} · {{ request.client.name }}{% endblock %}
+{% block head %}<script src="{% asset 'js/guia.js' %}" defer></script>{% endblock %}
 {% block content %}
-  <p><a href="{% url 'client_home' request.client.slug %}">← {{ request.client.name }}</a></p>
   <h1>{% translate "Guía de campo" %}</h1>
   <p><a class="btn" href="{% url 'asistente:index' request.client.slug %}">{% translate "Pregúntale a la guía" %}</a></p>
 
@@ -17,15 +17,25 @@
       <li><a href="#documentos">{% translate "Documentos del cliente" %}</a></li>
     </ul>
   </nav>
+  <div class="guia-tools" role="search">
+    <label class="guia-search">
+      <span class="visually-hidden">{% translate "Buscar en la guía" %}</span>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m13 13 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input type="search" id="guia-q" placeholder="{% translate 'Buscar en la guía: impacto, severidad, capitán…' %}" autocomplete="off">
+    </label>
+    <button type="button" class="btn secondary small" data-guia-all="open">{% translate "Abrir todo" %}</button>
+    <button type="button" class="btn secondary small" data-guia-all="close">{% translate "Cerrar todo" %}</button>
+  </div>
+  <p class="guia-search-status muted small" id="guia-status" aria-live="polite" hidden></p>
 
   {% if temas %}
     <section id="metodologia">
       <h2>{% translate "Metodología" %}</h2>
       {% for tema in temas %}
-        <article class="panel guia-tema" id="{{ tema.anchor }}">
-          <h3>{{ tema.titulo }}</h3>
-          {{ tema.contenido|urlize|linebreaks }}
-        </article>
+        <details class="panel guia-item guia-tema" id="{{ tema.anchor }}">
+          <summary><h3>{{ tema.titulo }}</h3></summary>
+          <div class="guia-body">{{ tema.contenido|urlize|linebreaks }}</div>
+        </details>
       {% endfor %}
     </section>
   {% endif %}
@@ -34,8 +44,9 @@
     <section id="catalogos">
       <h2>{% translate "Catálogos" %}</h2>
       {% for c in catalogos %}
-        <article class="panel" id="{{ c.anchor }}">
-          <h3>{{ c.name }}</h3>
+        <details class="panel guia-item" id="{{ c.anchor }}">
+          <summary><h3>{{ c.name }}</h3><span class="muted small">{% blocktranslate count n=c.items|length %}{{ n }} opción{% plural %}{{ n }} opciones{% endblocktranslate %}</span></summary>
+          <div class="guia-body">
           {% if c.code == "tiempo" and c.items|length == 4 %}{% include "guia/_ascenso.html" with tiempos=c.items %}{% endif %}
           <dl class="guia-defs">
             {% for item in c.items %}
@@ -43,7 +54,8 @@
               <dd>{% if item.help_text %}{{ item.help_text|linebreaksbr }}{% else %}<span class="muted">{% translate "Sin descripción." %}</span>{% endif %}</dd>
             {% endfor %}
           </dl>
-        </article>
+          </div>
+        </details>
       {% endfor %}
     </section>
   {% endif %}
@@ -51,8 +63,9 @@
   <section id="escalas">
     <h2>{% translate "Escalas" %}</h2>
     {% for scale in escalas %}
-      <article class="panel" id="{{ scale.anchor }}">
-        <h3>{{ scale.name }}</h3>
+      <details class="panel guia-item" id="{{ scale.anchor }}">
+        <summary><h3>{{ scale.name }}</h3></summary>
+        <div class="guia-body">
         {% if scale.help_text %}<p class="muted">{{ scale.help_text }}</p>{% endif %}
         {% with levels=scale.levels.all %}
           {% if levels %}
@@ -66,12 +79,16 @@
             <p><span class="tag">{% translate "Por definir" %}</span></p>
           {% endif %}
         {% endwith %}
-      </article>
+        </div>
+      </details>
     {% endfor %}
   </section>
 
-  <section class="panel" id="{{ calculos.anchor }}">
-    <h2>{% translate "Riesgo y prioridad" %}</h2>
+  <section class="guia-riesgo">
+  <h2>{% translate "Riesgo y prioridad" %}</h2>
+  <details class="panel guia-item" id="{{ calculos.anchor }}">
+    <summary><h3>{% translate "Cómo se calculan el riesgo y la prioridad" %}</h3></summary>
+    <div class="guia-body">
     <p>{% blocktranslate %}<strong>Nivel de riesgo</strong> = probabilidad × severidad. Toda severidad Extrema genera una alerta, sin importar la probabilidad.{% endblocktranslate %}</p>
     <ul>
       {% for b in calculos.bands %}<li><strong>{{ b.label }}</strong>: {{ b.scores|join:", " }}</li>{% endfor %}
@@ -86,18 +103,22 @@
       </tbody>
     </table></div>
     <p class="muted small">{{ calculos.priorities|join:" · " }}</p>
+    </div>
+  </details>
   </section>
 
   <section id="glosario">
     <h2>{% translate "Glosario" %}</h2>
     <p class="muted">{% translate "Los conceptos de la gestión del cambio y lo que significa cada término de la plataforma. Es el mismo texto que aparece al pasar por el «?» junto a un término." %}</p>
     {% for seccion, terminos in glosario %}
-      <article class="panel">
-        <h3>{{ seccion }}</h3>
+      <details class="panel guia-item">
+        <summary><h3>{{ seccion }}</h3><span class="muted small">{% blocktranslate count n=terminos|length %}{{ n }} término{% plural %}{{ n }} términos{% endblocktranslate %}</span></summary>
+        <div class="guia-body">
         <dl class="guia-defs glosario">
           {% for key, term, text in terminos %}<dt id="glosario-{{ key }}">{{ term }}</dt><dd>{{ text }}{% with fuentes=key|fuentes_glosario %}{% if fuentes %}<span class="small muted"> {% translate "Fuentes" %}:{% for url in fuentes %} <a href="{{ url }}" rel="noopener" target="_blank">[{{ forloop.counter }}]</a>{% endfor %}</span>{% endif %}{% endwith %}</dd>{% endfor %}
         </dl>
-      </article>
+        </div>
+      </details>
     {% endfor %}
   </section>
 

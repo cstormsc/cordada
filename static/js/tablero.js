@@ -1,5 +1,10 @@
-// Kanban board for impacts: drag a card to change its state.
-// The server enforces the lifecycle; the board refreshes from it after every move.
+// Boards: drag a card to another column to change its state (Matriz, Ruta, Bitácora).
+// The server enforces each lifecycle; the board refreshes from it after every move.
+//
+// Markup: #board[data-editable][data-move-url=".../0/mover/"][data-refresh-url]
+//   .kcol[data-estado] > .kcol-head > span (label) and .kcol-cards[data-estado]
+//   .kcard[data-numero][data-allowed="a,b"][data-needs-reason="b"][data-needs-date="a"]
+// A #reason-dialog (textarea) asks for a reason; a #date-dialog (input[type=date]) for a date.
 (function () {
   "use strict";
 
@@ -14,18 +19,20 @@
     if (!append) box.innerHTML = "";
     const p = document.createElement("p");
     p.className = "msg msg-" + kind;
+    p.setAttribute("role", kind === "error" ? "alert" : "status");
     p.textContent = text;
     box.appendChild(p);
+    setTimeout(() => p.remove(), kind === "error" ? 9000 : 4500);
   }
 
   function refresh(board) {
     htmx.ajax("GET", board.dataset.refreshUrl, { target: "#board", swap: "outerHTML" });
   }
 
-  function move(board, numero, hacia, motivo) {
+  function move(board, numero, hacia, extra) {
     const body = new FormData();
     body.append("hacia", hacia);
-    body.append("motivo", motivo || "");
+    Object.entries(extra || {}).forEach(([k, v]) => body.append(k, v));
     const url = board.dataset.moveUrl.replace("/0/", "/" + numero + "/");
     fetch(url, { method: "POST", body: body, headers: { "X-CSRFToken": csrfToken() } })
       .then((r) => r.json())
@@ -41,24 +48,27 @@
       .finally(() => refresh(board));
   }
 
-  function askReason(board, numero, hacia, columnLabel) {
-    const dialog = document.getElementById("reason-dialog");
-    const textarea = dialog.querySelector("textarea");
-    dialog.querySelector("#reason-title").textContent = columnLabel;
-    textarea.value = "";
+  // Ask in a <dialog> for the one value a move needs, then move (or put the card back).
+  function ask(board, dialogId, field, numero, hacia, columnLabel) {
+    const dialog = document.getElementById(dialogId);
+    if (!dialog) return move(board, numero, hacia, {});
+    const input = dialog.querySelector("textarea, input");
+    const title = dialog.querySelector("h2");
+    if (title) title.textContent = columnLabel;
+    input.value = input.dataset.default || "";
     dialog.onclose = function () {
-      if (dialog.returnValue === "ok" && textarea.value.trim()) {
-        move(board, numero, hacia, textarea.value.trim());
+      if (dialog.returnValue === "ok" && input.value.trim()) {
+        move(board, numero, hacia, { [field]: input.value.trim() });
       } else {
         refresh(board); // put the card back
       }
     };
     dialog.showModal();
-    textarea.focus();
+    input.focus();
   }
 
-  function allowedFor(el) {
-    return (el.dataset.allowed || "").split(",").filter(Boolean);
+  function list(el, key) {
+    return (el.dataset[key] || "").split(",").filter(Boolean);
   }
 
   function init(root) {
@@ -66,20 +76,21 @@
     if (!board || !board.dataset.editable || typeof Sortable === "undefined") return;
     const columns = board.querySelectorAll(".kcol");
 
-    board.querySelectorAll(".kcol-cards").forEach(function (list) {
-      Sortable.create(list, {
+    board.querySelectorAll(".kcol-cards").forEach(function (cards) {
+      Sortable.create(cards, {
         group: {
-          name: "impactos",
-          put: function (to, from, dragEl) {
-            return allowedFor(dragEl).includes(to.el.dataset.estado);
-          },
+          name: board.dataset.group || "board",
+          put: (to, from, dragEl) => list(dragEl, "allowed").includes(to.el.dataset.estado),
         },
+        draggable: ".kcard",
+        filter: ".kcard:not([data-allowed]), .kcard[data-allowed='']",
+        preventOnFilter: false,
         sort: false,
         animation: 150,
         delay: 150,
         delayOnTouchOnly: true,
         onStart: function (evt) {
-          const allowed = allowedFor(evt.item);
+          const allowed = list(evt.item, "allowed");
           board.classList.add("dragging");
           columns.forEach((c) => c.classList.toggle("drop-ok", allowed.includes(c.dataset.estado)));
         },
@@ -89,12 +100,13 @@
           if (evt.from === evt.to) return;
           const hacia = evt.to.dataset.estado;
           const numero = evt.item.dataset.numero;
-          const needsReason = (evt.item.dataset.needsReason || "").split(",").includes(hacia);
-          if (needsReason) {
-            const label = evt.to.closest(".kcol").querySelector(".kcol-head span").textContent;
-            askReason(board, numero, hacia, label);
+          const label = evt.to.closest(".kcol").querySelector(".kcol-head span").textContent.trim();
+          if (list(evt.item, "needsReason").includes(hacia)) {
+            ask(board, "reason-dialog", "motivo", numero, hacia, label);
+          } else if (list(evt.item, "needsDate").includes(hacia)) {
+            ask(board, "date-dialog", "fecha_real", numero, hacia, label);
           } else {
-            move(board, numero, hacia, "");
+            move(board, numero, hacia, {});
           }
         },
       });

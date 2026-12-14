@@ -2,7 +2,7 @@
 {% load i18n guia %}
 {% block title %}{% translate "Personas" %} · {% translate "Formularios" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'formularios:index' request.client.slug %}">← {% translate "Formularios" %}</a></p>
+  <p class="backlink"><a href="{% url 'formularios:index' request.client.slug %}">← {% translate "Formularios" %}</a></p>
   <div class="row">
     <h1>{% translate "Personas" %}</h1>
     <a class="btn" href="{% url 'formularios:cargar' request.client.slug %}">{% translate "Cargar listado" %}</a>

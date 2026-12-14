@@ -7,14 +7,13 @@
 {% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block content %}
-  <p><a href="{% url 'client_home' request.client.slug %}">← {{ request.client.name }}</a></p>
   <div class="row">
     <h1>{% translate "Matriz de Impactos" %}</h1>
-    <div class="row">
+    <div class="page-actions">
       {% include "matriz/_vista_toggle.html" with active="tablero" %}
       <a href="{% url 'matriz:fotos' request.client.slug %}">{% translate "Fotos por etapa" %}</a>
       <a href="{% url 'matriz:exportar' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}">{% translate "Exportar a Excel" %}</a>
-      {% if can_edit %}<a class="btn" href="{% url 'matriz:crear' request.client.slug %}">{% translate "Nuevo impacto" %}</a>{% endif %}
+      {% if can_create %}<a class="btn" href="{% url 'matriz:crear' request.client.slug %}">{% if can_edit %}{% translate "Nuevo impacto" %}{% else %}{% translate "Proponer un impacto" %}{% endif %}</a>{% endif %}
     </div>
   </div>
 
@@ -23,9 +22,10 @@
     <button type="submit" class="btn">{% translate "Filtrar" %}</button>
     {% if querystring %}<a href="{% url 'matriz:tablero' request.client.slug %}">{% translate "Limpiar" %}</a>{% endif %}
   </form>
-  {% if can_edit %}<p class="muted small">{% translate "Arrastra una tarjeta para cambiar su estado. Solo se iluminan las columnas permitidas." %}</p>{% endif %}
-
-  <p class="muted small leyenda">{% translate "Marcas en las tarjetas" %}: {% translate "Bloqueado" %} {% ayuda "bloqueado" %} · {% translate "Extrema" %} {% ayuda "severidad_extrema" %} · {% translate "P1 sin criterio" %} {% ayuda "p1_sin_criterio" %} · {% translate "Descubierto" %} {% ayuda "descubierto" %}</p>
+  <div class="board-hint">
+    {% if can_edit %}<p>{% translate "Arrastra una tarjeta para cambiar su estado. Solo se iluminan las columnas permitidas." %}</p>{% endif %}
+    <p class="leyenda">{% translate "Marcas en las tarjetas" %}: {% translate "Bloqueado" %} {% ayuda "bloqueado" %} · {% translate "Extrema" %} {% ayuda "severidad_extrema" %} · {% translate "P1 sin criterio" %} {% ayuda "p1_sin_criterio" %} · {% translate "Descubierto" %} {% ayuda "descubierto" %}</p>
+  </div>
 
   <div id="board-msg" class="board-msg" aria-live="polite"></div>
   {% include "matriz/_tablero_columnas.html" %}

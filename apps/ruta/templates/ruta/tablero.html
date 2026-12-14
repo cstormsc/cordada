@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load i18n static assets %}
+{% block title %}{% translate "Ruta" %} · {{ request.client.name }}{% endblock %}
+{% block head %}
+  <script src="{% static 'vendor/sortable.min.js' %}" defer></script>
+  <script src="{% asset 'js/tablero.js' %}" defer></script>
+{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+  {% include "ruta/_encabezado.html" with board=True %}
+  {% if can_edit %}<div class="board-hint"><p>{% translate "Arrastra una actividad a otra columna para cambiar su estado. Al marcarla completada te pedimos la fecha en que se hizo." %}</p></div>{% endif %}
+
+  <div id="board-msg" class="board-msg" aria-live="polite"></div>
+  {% include "ruta/_tablero_columnas.html" %}
+
+  {% if can_edit %}
+  <dialog id="date-dialog" class="reason-dialog">
+    <form method="dialog">
+      <h2>{% translate "Completado" %}</h2>
+      <p class="muted small">{% translate "¿Cuándo se hizo? Esta fecha define si se cumplió a tiempo." %}</p>
+      <label class="visually-hidden" for="date-dialog-input">{% translate "Fecha real" %}</label>
+      <input id="date-dialog-input" type="date" name="fecha_real" required max="{% now 'Y-m-d' %}" data-default="{% now 'Y-m-d' %}">
+      <div class="row">
+        <button value="cancel" formnovalidate class="btn secondary">{% translate "Cancelar" %}</button>
+        <button value="ok" class="btn">{% translate "Confirmar" %}</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
+{% endblock %}

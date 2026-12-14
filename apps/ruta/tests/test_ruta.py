@@ -3,6 +3,7 @@ import io
 import re
 
 import pytest
+from django.utils import timezone
 from openpyxl import load_workbook
 
 from apps.catalogs.models import GrupoImpactado, SystemCatalogItem
@@ -151,7 +152,7 @@ class TestViews:
             complete=True, tiempo=SystemCatalogItem.objects.get(catalog="tiempo", code="travesia")
         )
         body = client.get(f"{BASE}nueva/?impacto={impacto.numero}").content.decode()
-        assert f'value="{impacto.pk}" selected' in body
+        assert re.search(rf'name="impactos" value="{impacto.pk}"[^>]* checked', body)
         response = client.post(
             f"{BASE}nueva/",
             {
@@ -275,3 +276,69 @@ class TestPersonas:
         client.post(f"/c/acme/configuracion/personas/{m.pk}/", {f"m{m.pk}-grupos": [ajeno.pk]})
         with tenant_context(acme):
             assert not m.grupos.exists()
+
+
+class TestTablero:
+    def test_board_groups_activities_by_state(self, client, equipo, make_actividad):
+        make_actividad(titulo="Por empezar")
+        make_actividad(titulo="Ya hecha", estado="completado", fecha_real=D(2026, 10, 1))
+        client.force_login(equipo)
+        body = client.get(f"{BASE}tablero/").content.decode()
+        columns = re.findall(r'<section class="kcol" data-estado="(\w+)">', body)
+        assert columns == [e.value for e in EstadoActividad]
+        assert body.index("Por empezar") < body.index("Ya hecha")
+        assert 'data-move-url="/c/acme/ruta/0/mover/"' in body
+        # Completing an activity with no real date asks for it on drop.
+        assert 'data-needs-date="completado,verificado"' in body
+
+    def test_captain_sees_board_read_only(self, client, as_role, make_actividad, acme):
+        with tenant_context(acme):
+            mio = GrupoImpactado.objects.create(name="Sucursal Norte")
+        make_actividad(titulo="Para el norte", grupos=[mio])
+        captain = as_role(Role.CAPITAN)
+        with tenant_context(acme):
+            Membership.objects.get(user=captain).grupos.set([mio])
+        body = client.get(f"{BASE}tablero/").content.decode()
+        assert "Para el norte" in body and "data-editable" not in body
+
+
+class TestMover:
+    def url(self, actividad):
+        return f"{BASE}{actividad.numero}/mover/"
+
+    def test_move_to_in_progress(self, client, equipo, make_actividad, acme):
+        actividad = make_actividad()
+        client.force_login(equipo)
+        data = client.post(self.url(actividad), {"hacia": "en_curso"}).json()
+        assert data == {"ok": True, "message": "ACT-001: En curso."}
+        with tenant_context(acme):
+            actividad.refresh_from_db()
+        assert actividad.estado == EstadoActividad.EN_CURSO
+
+    def test_completing_needs_the_real_date(self, client, equipo, make_actividad, acme):
+        actividad = make_actividad()
+        client.force_login(equipo)
+        response = client.post(self.url(actividad), {"hacia": "completado"})
+        assert response.status_code == 400
+        assert response.json()["errors"] == ["Indica cuándo se hizo."]
+        future = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
+        response = client.post(self.url(actividad), {"hacia": "completado", "fecha_real": future})
+        assert response.json()["errors"] == ["La fecha real no puede ser futura."]
+        client.post(self.url(actividad), {"hacia": "completado", "fecha_real": "2026-10-03"})
+        with tenant_context(acme):
+            actividad.refresh_from_db()
+        assert actividad.estado == EstadoActividad.COMPLETADO
+        assert actividad.fecha_real == D(2026, 10, 3)
+
+    def test_rejects_unknown_state(self, client, equipo, make_actividad):
+        actividad = make_actividad()
+        client.force_login(equipo)
+        assert client.post(self.url(actividad), {"hacia": "inventado"}).status_code == 400
+
+    def test_read_only_roles_cannot_move(self, client, as_role, make_actividad, acme):
+        actividad = make_actividad()
+        as_role(Role.PATROCINADOR)
+        assert client.post(self.url(actividad), {"hacia": "en_curso"}).status_code == 403
+        with tenant_context(acme):
+            actividad.refresh_from_db()
+        assert actividad.estado == EstadoActividad.NO_INICIADO

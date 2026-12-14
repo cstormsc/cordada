@@ -73,6 +73,7 @@ def index(request, client_slug):
             "filtro": filtro,
             "impactos": impactos,
             "can_edit": _can(request, Action.EDIT),
+            "can_create": _can(request, Action.EDIT) or _can(request, Action.PROPOSE),
             "querystring": request.GET.urlencode(),
             "resumen": {
                 "total": all_impactos.count(),
@@ -193,6 +194,11 @@ def detalle(request, client_slug, numero):
             "transitions": workflow.available(impacto) if can_edit else [],
             "missing": workflow.missing_fields(impacto),
             "priority_form": PriorityOverrideForm(instance=impacto),
+            "derivacion": [
+                (_("Comunicación"), impacto.requiere_comunicacion),
+                (_("Movilización"), impacto.requiere_movilizacion),
+                (_("Formación"), impacto.requiere_formacion),
+            ],
             "comentario_form": ComentarioForm(),
             "adjunto_form": AdjuntoForm(),
             "grupos": GrupoImpactado.objects.filter(is_active=True),
@@ -475,6 +481,7 @@ def tablero(request, client_slug):
     context = {
         "columns": [(estado, by_state[estado]) for estado in BOARD_COLUMNS],
         "can_edit": can_edit,
+        "can_create": can_edit or _can(request, Action.PROPOSE),
         "filtro": filtro,
         "querystring": request.GET.urlencode(),
     }

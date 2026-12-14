@@ -2,7 +2,7 @@
 {% load i18n guia %}
 {% block title %}{% translate "Resultados" %} · {{ c.codigo }} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'formularios:cuestionario' request.client.slug c.numero %}">← {{ c.codigo }}</a></p>
+  <p class="backlink"><a href="{% url 'formularios:cuestionario' request.client.slug c.numero %}">← {{ c.codigo }}</a></p>
   <h1>{% translate "Resultados" %} · {{ c.titulo }}</h1>
   <ul class="stats">
     <li><strong>{{ totales.invitados }}</strong> {% translate "con enlace" %}</li>

@@ -176,7 +176,7 @@ def leccion(request, client_slug, numero, pk=None):
         return redirect(f"{_curso_url(client_slug, numero)}#l{obj.pk}")
     bloques = list(obj.bloques.prefetch_related("items")) if obj.pk else []
     for b in bloques:
-        b.errores = cursos.block_errors(b, [(i.titulo, i.texto) for i in b.items.all()])
+        b.errores = cursos.block_errors(b, cursos._items(b))
     return render(
         request,
         "aprendizaje/leccion_form.html",

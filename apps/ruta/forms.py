@@ -32,7 +32,7 @@ class ActividadForm(forms.ModelForm):
         queryset=Impacto.unscoped.none(),
         required=False,
         help_text=Actividad._meta.get_field("impactos").help_text,
-        widget=forms.SelectMultiple(attrs={"size": 6}),
+        widget=forms.CheckboxSelectMultiple,
     )
     canal = forms.ModelChoiceField(
         label=_("Canal o formato"), queryset=Canal.unscoped.none(), required=False

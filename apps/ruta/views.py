@@ -1,9 +1,10 @@
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 from openpyxl import Workbook
@@ -18,7 +19,7 @@ from apps.matriz.models import Impacto
 
 from . import reports
 from .forms import ActividadForm, EvidenciaForm, FiltroForm, InformeForm
-from .models import Actividad, Evidencia
+from .models import DONE, Actividad, EstadoActividad, Evidencia
 
 
 def _can(request, action, module=Module.RUTA):
@@ -48,8 +49,8 @@ def _get(request, numero):
     )
 
 
-@client_member_required
-def index(request, client_slug):
+def _list_context(request):
+    """Filters, summary and the filtered activities: shared by the list and the board."""
     actividades = _visible(request)
     own_group_only = not _can(request, Action.VIEW)
     grupos = request.membership.grupos.all() if own_group_only else None
@@ -59,27 +60,84 @@ def index(request, client_slug):
         .select_related("frente", "tiempo", "responsable")
         .prefetch_related("grupos", "impactos")
     )
-    return render(
-        request,
-        "ruta/index.html",
-        {
-            "filtro": filtro,
-            "actividades": listed,
-            "can_edit": _can(request, Action.EDIT),
-            "can_report": _can(request, Action.VIEW),
-            "own_group_only": own_group_only,
-            "querystring": request.GET.urlencode(),
-            "resumen": None
-            if own_group_only
-            else {
-                "total": actividades.count(),
-                "huerfanas": actividades.huerfanas().count(),
-                "descubiertos": reports.descubiertos().count(),
-                "no_realizadas": actividades.with_cumplimiento()
-                .filter(cumplimiento="no_realizada")
-                .count(),
-            },
+    return {
+        "filtro": filtro,
+        "actividades": listed,
+        "can_edit": _can(request, Action.EDIT),
+        "can_report": _can(request, Action.VIEW),
+        "own_group_only": own_group_only,
+        "querystring": request.GET.urlencode(),
+        "resumen": None
+        if own_group_only
+        else {
+            "total": actividades.count(),
+            "huerfanas": actividades.huerfanas().count(),
+            "descubiertos": reports.descubiertos().count(),
+            "no_realizadas": actividades.with_cumplimiento()
+            .filter(cumplimiento="no_realizada")
+            .count(),
         },
+    }
+
+
+@client_member_required
+def index(request, client_slug):
+    return render(request, "ruta/index.html", _list_context(request))
+
+
+@client_member_required
+def tablero(request, client_slug):
+    """The activities as cards in one column per state; drag a card to move it."""
+    context = _list_context(request)
+    by_state = {estado: [] for estado in EstadoActividad}
+    for actividad in context["actividades"]:
+        if context["can_edit"]:
+            others = [e for e in EstadoActividad if e != actividad.estado]
+            actividad.allowed = ",".join(others)
+            # Done needs the date it was done: asked on drop when the activity has none.
+            actividad.needs_date = (
+                "" if actividad.fecha_real else ",".join(e for e in others if e in DONE)
+            )
+        by_state[actividad.estado].append(actividad)
+    context["columns"] = list(by_state.items())
+    template = "ruta/_tablero_columnas.html" if request.htmx else "ruta/tablero.html"
+    return render(request, template, context)
+
+
+@client_member_required
+@require_POST
+def mover(request, client_slug, numero):
+    """JSON endpoint for drag and drop on the board."""
+    if not _can(request, Action.EDIT):
+        return JsonResponse(
+            {"ok": False, "errors": [_("Tu rol no puede cambiar estados.")]}, status=403
+        )
+    actividad = _get(request, numero)
+
+    def error(*msgs):
+        return JsonResponse(
+            {"ok": False, "codigo": actividad.codigo, "errors": [str(m) for m in msgs]},
+            status=400,
+        )
+
+    hacia = request.POST.get("hacia")
+    if hacia not in EstadoActividad.values:
+        return error(_("Estado no válido."))
+    if hacia in DONE and not actividad.fecha_real:
+        fecha = parse_date(request.POST.get("fecha_real") or "")
+        if fecha is None:
+            return error(_("Indica cuándo se hizo."))
+        if fecha > timezone.localdate():
+            return error(_("La fecha real no puede ser futura."))
+        actividad.fecha_real = fecha
+    actividad.estado = hacia
+    actividad.save()
+    return JsonResponse(
+        {
+            "ok": True,
+            "message": _("%(codigo)s: %(estado)s.")
+            % {"codigo": actividad.codigo, "estado": actividad.get_estado_display()},
+        }
     )
 
 

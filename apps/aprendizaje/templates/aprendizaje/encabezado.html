@@ -2,7 +2,7 @@
 {% load i18n %}
 {% block title %}{% translate "Apariencia de los cursos" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'aprendizaje:index' request.client.slug %}">← {% translate "Ascenso y Aprendizaje" %}</a></p>
+  <p class="backlink"><a href="{% url 'aprendizaje:index' request.client.slug %}">← {% translate "Ascenso y Aprendizaje" %}</a></p>
   <h1>{% translate "Apariencia de los cursos" %}</h1>
   <section class="panel narrow-wide">
     <h2>{% translate "Expedición" %}</h2>

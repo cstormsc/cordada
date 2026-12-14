@@ -9,11 +9,11 @@ from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
-from . import invitations, pendientes
+from . import invitations, navigation, pendientes
 from .decorators import client_member_required
 from .forms import AcceptInvitationForm, ConfirmPuestoForm, PerfilForm
-from .models import Invitation, Module, User
-from .permissions import Action, can_assign_groups, can_configure, role_actions, visible_modules
+from .models import Invitation, User
+from .permissions import can_assign_groups, can_configure
 
 
 @login_required
@@ -31,6 +31,7 @@ def perfil(request):
     accion = request.POST.get("accion") if request.method == "POST" else None
     datos = PerfilForm(request.POST if accion == "datos" else None, instance=request.user)
     clave = PasswordChangeForm(request.user, request.POST if accion == "clave" else None)
+    clave.fields["old_password"].widget.attrs.pop("autofocus", None)  # don't jump to the bottom
     if accion == "datos" and datos.is_valid():
         datos.save()
         messages.success(request, _("Datos guardados."))
@@ -50,25 +51,14 @@ def perfil(request):
 
 @client_member_required
 def client_home(request, client_slug):
-    form_actions = role_actions(request.membership.role, Module.FORMULARIOS)
     return render(
         request,
         "core/client_home.html",
         {
             "para_ti": pendientes.para_ti(request),
-            "modules": visible_modules(request.membership),
+            "modules": navigation.module_links(request.membership),
             "can_configure": can_configure(request.membership),
             "can_assign_groups": can_assign_groups(request.membership),
-            # Area leaders only do the practical evaluation, not the questionnaires.
-            "module_links": {
-                "formularios": bool({Action.EDIT, Action.DESIGN} & form_actions),
-                "evaluar": Action.LEADER_EVAL in form_actions,
-                "matriz": Action.VIEW in role_actions(request.membership.role, Module.MATRIZ),
-                "aprendizaje": bool(
-                    {Action.EDIT, Action.DESIGN}
-                    & role_actions(request.membership.role, Module.APRENDIZAJE)
-                ),
-            },
         },
     )
 

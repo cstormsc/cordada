@@ -1,4 +1,5 @@
 {% extends "base.html" %}
 {% load i18n %}
 {% block title %}{% translate "No encontrado" %} · Cordada{% endblock %}
-{% block content %}<h1>{% translate "No encontrado" %}</h1><p>{% translate "La página no existe o no tienes acceso a ella." %}</p>{% endblock %}
+{% block content %}<h1>{% translate "No encontrado" %}</h1><p>{% translate "La página no existe o no tienes acceso a ella." %}</p>
+<p><a class="btn secondary" href="{% if request.client %}{% url 'client_home' request.client.slug %}{% else %}/{% endif %}">{% translate "Volver al inicio" %}</a></p>{% endblock %}

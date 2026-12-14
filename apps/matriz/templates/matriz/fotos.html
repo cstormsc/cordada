@@ -2,7 +2,7 @@
 {% load i18n %}
 {% block title %}{% translate "Fotos por etapa" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'matriz:tablero' request.client.slug %}">← {% translate "Matriz de Impactos" %}</a></p>
+  <p class="backlink"><a href="{% url 'matriz:tablero' request.client.slug %}">← {% translate "Matriz de Impactos" %}</a></p>
   <h1>{% translate "Fotos de la matriz por etapa" %}</h1>
   <p class="muted">{% translate "Al cerrar cada etapa se guarda una copia de la matriz completa, tal como estaba." %}</p>
   <div class="grid-2">

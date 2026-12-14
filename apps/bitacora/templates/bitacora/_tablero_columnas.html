@@ -1,0 +1,33 @@
+{% load i18n %}
+<div id="board" class="kboard" data-group="tickets" data-flujo="ticket"
+     {% if can_move %}data-editable="1" data-move-url="{% url 'bitacora:mover' request.client.slug 0 %}"{% endif %}
+     data-refresh-url="{% url 'bitacora:tablero' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}">
+  {% for estado, tickets in columns %}
+    <section class="kcol" data-estado="{{ estado }}">
+      <header class="kcol-head"><span>{{ estado.label }}</span><span class="kcount">{{ tickets|length }}</span></header>
+      <div class="kcol-cards" data-estado="{{ estado }}">
+        {% for t in tickets %}
+          <article class="kcard" data-numero="{{ t.numero }}"{% if t.urgencia == "grave" %} data-prio="1"{% endif %}{% if can_move %} data-allowed="{{ t.allowed }}" data-needs-reason="{{ t.needs_reason }}"{% endif %}>
+            <div class="kcard-top">
+              <a href="{% url 'bitacora:detalle' request.client.slug t.numero %}" class="muted small">{{ t.codigo }}</a>
+              {% if t.urgencia == "grave" %}<span class="badge p1">{% translate "Grave" %}</span>{% endif %}
+            </div>
+            <a href="{% url 'bitacora:detalle' request.client.slug t.numero %}" class="kcard-title">{{ t.titulo }}</a>
+            <div class="kcard-meta">
+              <span>{{ t.categoria }}</span>
+              {% if t.grupo %}<span>{{ t.grupo }}</span>{% endif %}
+              <span title="{{ t.created_at|date:'SHORT_DATETIME_FORMAT' }}">{{ t.created_at|timesince }}</span>
+            </div>
+            <div class="kcard-flags small">
+              {% if t.n_afectados %}<span class="flag" title="{% translate 'Personas que también lo reportan' %}">+{{ t.n_afectados }}</span>{% endif %}
+              {% if not t.validado and t.estado == "derivado_ti" or not t.validado and t.estado == "resuelto" %}<span class="flag warn">{% translate "Sin validar" %}</span>{% endif %}
+              {% if t.caso_cliente %}<span class="flag">{% translate "Caso" %} {{ t.caso_cliente }}</span>{% endif %}
+            </div>
+          </article>
+        {% empty %}
+          <p class="kcol-empty">{% translate "Sin tickets" %}</p>
+        {% endfor %}
+      </div>
+    </section>
+  {% endfor %}
+</div>

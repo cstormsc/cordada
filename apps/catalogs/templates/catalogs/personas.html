@@ -2,7 +2,7 @@
 {% load i18n guia %}
 {% block title %}{% translate "Personas" %} · {% translate "Configuración" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p>{% if can_configure %}<a href="{% url 'catalogs:index' request.client.slug %}">← {% translate "Configuración" %}</a>{% else %}<a href="{% url 'client_home' request.client.slug %}">← {{ request.client.name }}</a>{% endif %}</p>
+  <p class="backlink">{% if can_configure %}<a href="{% url 'catalogs:index' request.client.slug %}">← {% translate "Configuración" %}</a>{% else %}<a href="{% url 'client_home' request.client.slug %}">← {{ request.client.name }}</a>{% endif %}</p>
   <h1>{% translate "Personas" %}</h1>
   <p class="muted">{% translate "Cargo y departamento salen de los catálogos del cliente (Cargos y Unidades de tipo Departamento). Los capitanes ven en la Ruta las actividades de sus grupos y en la Bitácora los tickets de sus grupos. Para invitar personas o cambiar roles, usa la administración de plataforma." %}</p>
   {% for m, form in rows %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load i18n static assets %}
+{% block title %}{% translate "Bitácora" %} · {{ request.client.name }}{% endblock %}
+{% block head %}
+  <script src="{% static 'vendor/sortable.min.js' %}" defer></script>
+  <script src="{% asset 'js/tablero.js' %}" defer></script>
+{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+  {% include "bitacora/_encabezado.html" with board=True %}
+  {% if can_move %}<div class="board-hint"><p>{% translate "Arrastra un ticket al siguiente paso. Solo se iluminan los pasos que tu rol puede dar ahora." %}</p></div>{% endif %}
+
+  <div id="board-msg" class="board-msg" aria-live="polite"></div>
+  {% include "bitacora/_tablero_columnas.html" %}
+
+  {% if can_move %}
+  <dialog id="reason-dialog" class="reason-dialog">
+    <form method="dialog">
+      <h2>{% translate "Motivo" %}</h2>
+      <p class="muted small">{% translate "Este cambio de estado requiere un motivo; queda en el historial." %}</p>
+      <textarea name="motivo" rows="3" aria-label="{% translate 'Motivo' %}" required></textarea>
+      <div class="row">
+        <button value="cancel" formnovalidate class="btn secondary">{% translate "Cancelar" %}</button>
+        <button value="ok" class="btn">{% translate "Confirmar" %}</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
+{% endblock %}

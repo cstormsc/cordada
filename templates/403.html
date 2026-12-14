@@ -1,4 +1,5 @@
 {% extends "base.html" %}
 {% load i18n %}
 {% block title %}{% translate "Sin acceso" %} · Cordada{% endblock %}
-{% block content %}<h1>{% translate "Sin acceso" %}</h1><p>{% translate "Tu rol no permite ver esta página." %}</p>{% endblock %}
+{% block content %}<h1>{% translate "Sin acceso" %}</h1><p>{% translate "Tu rol no permite ver esta página. Si crees que deberías tener acceso, pídelo a Administración." %}</p>
+<p><a class="btn secondary" href="{% if request.client %}{% url 'client_home' request.client.slug %}{% else %}/{% endif %}">{% translate "Volver al inicio" %}</a></p>{% endblock %}

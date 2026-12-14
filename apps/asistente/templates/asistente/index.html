@@ -3,7 +3,7 @@
 {% block title %}{% translate "Asistente" %} · {{ request.client.name }}{% endblock %}
 {% block head %}<script src="{% asset 'js/asistente.js' %}" defer></script>{% endblock %}
 {% block content %}
-  <p><a href="{% url 'guia:index' request.client.slug %}">← {% translate "Guía de campo" %}</a></p>
+  <p class="backlink"><a href="{% url 'guia:index' request.client.slug %}">← {% translate "Guía de campo" %}</a></p>
   <div class="row">
     <h1>{% translate "Pregúntale a la guía" %}</h1>
     {% if puede_ver_historial %}<a href="{% url 'asistente:historial' request.client.slug %}">{% translate "Historial de consultas" %}</a>{% endif %}

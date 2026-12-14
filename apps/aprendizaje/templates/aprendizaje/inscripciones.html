@@ -2,7 +2,7 @@
 {% load i18n %}
 {% block title %}{% translate "Personas y avance" %} · {{ curso.codigo }} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'aprendizaje:curso' request.client.slug curso.numero %}">← {{ curso.codigo }} {{ curso.titulo }}</a></p>
+  <p class="backlink"><a href="{% url 'aprendizaje:curso' request.client.slug curso.numero %}">← {{ curso.codigo }} {{ curso.titulo }}</a></p>
   <h1>{% translate "Personas y avance" %}</h1>
   <p class="muted">{% translate "Un enlace personal por persona, sin cuenta. Exporta el archivo y envíalo desde el correo del cliente: la invitación debe decir que el avance es confidencial, no anónimo." %}
     {% blocktranslate count dias=enlace_dias %}Cada enlace vale {{ dias }} día desde que se exporta; si vence, expórtalo de nuevo.{% plural %}Cada enlace vale {{ dias }} días desde que se exporta; si vence, expórtalo de nuevo.{% endblocktranslate %}</p>
