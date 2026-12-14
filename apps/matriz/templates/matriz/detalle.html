@@ -13,229 +13,241 @@
   <p class="object-meta">
     <span class="state" data-estado="{{ impacto.estado }}">{{ impacto.get_estado_display }}</span>{% ayuda "impacto_"|add:impacto.estado %}
     {% include "matriz/_badges.html" %}
-    {% if impacto.riesgo_nivel %}<span class="muted">{% translate "Riesgo" %} {{ impacto.get_riesgo_nivel_display }} ({{ impacto.riesgo_puntaje }})</span>{% ayuda "riesgo" %}{% endif %}
   </p>
   {% if impacto.alerta_severidad %}<p class="msg msg-error">{% translate "Alerta: severidad extrema." %} {% ayuda "severidad_extrema" %}</p>{% endif %}
   {% if impacto.alerta_p1_sin_criterio %}<p class="msg msg-error">{% translate "Alerta: prioridad P1 sin criterio de cierre." %} {% ayuda "p1_sin_criterio" %}</p>{% endif %}
 
-  {% if can_edit and not impacto.grupo and impacto.grupo_sugerido %}
-    <section class="panel attention">
-      <h2>{% translate "Grupo sugerido por revisar" %} {% ayuda "grupo_sugerido" %}</h2>
-      <p>{% blocktranslate with g=impacto.grupo_sugerido %}Quien propuso escribió «{{ g }}».{% endblocktranslate %}</p>
-      <div class="row">
-        <form method="post" action="{% url 'matriz:resolver_grupo_sugerido' request.client.slug impacto.numero %}">{% csrf_token %}
-          <button class="btn">{% blocktranslate with g=impacto.grupo_sugerido %}Crear el grupo «{{ g }}»{% endblocktranslate %}</button>
-        </form>
-        {% if grupos %}
-        <form method="post" action="{% url 'matriz:resolver_grupo_sugerido' request.client.slug impacto.numero %}" class="row">{% csrf_token %}
-          <select name="grupo" required>
-            <option value="">{% translate "Asignar a un grupo existente…" %}</option>
-            {% for g in grupos %}<option value="{{ g.pk }}">{{ g.name }}</option>{% endfor %}
-          </select>
-          <button class="btn">{% translate "Asignar" %}</button>
-        </form>
+  <div class="object-layout">
+    <div class="object-main">
+    {% if can_edit and not impacto.grupo and impacto.grupo_sugerido %}
+      <section class="panel attention">
+        <h2>{% translate "Grupo sugerido por revisar" %} {% ayuda "grupo_sugerido" %}</h2>
+        <p>{% blocktranslate with g=impacto.grupo_sugerido %}Quien propuso escribió «{{ g }}».{% endblocktranslate %}</p>
+        <div class="row">
+          <form method="post" action="{% url 'matriz:resolver_grupo_sugerido' request.client.slug impacto.numero %}">{% csrf_token %}
+            <button class="btn">{% blocktranslate with g=impacto.grupo_sugerido %}Crear el grupo «{{ g }}»{% endblocktranslate %}</button>
+          </form>
+          {% if grupos %}
+          <form method="post" action="{% url 'matriz:resolver_grupo_sugerido' request.client.slug impacto.numero %}" class="row">{% csrf_token %}
+            <select name="grupo" required>
+              <option value="">{% translate "Asignar a un grupo existente…" %}</option>
+              {% for g in grupos %}<option value="{{ g.pk }}">{{ g.name }}</option>{% endfor %}
+            </select>
+            <button class="btn">{% translate "Asignar" %}</button>
+          </form>
+          {% endif %}
+        </div>
+      </section>
+    {% endif %}
+
+      <section class="panel">
+        <h2>{% translate "Descripción" %}</h2>
+        <p class="pre lead">{{ impacto.descripcion }}</p>
+        {% if impacto.situacion_actual or impacto.situacion_futura %}
+          <div class="before-after">
+            <div><h3>{% translate "Situación actual" %}</h3><p class="pre">{{ impacto.situacion_actual|default:"—" }}</p></div>
+            <span class="before-after-arrow" aria-hidden="true">→</span>
+            <div><h3>{% translate "Situación futura" %}</h3><p class="pre">{{ impacto.situacion_futura|default:"—" }}</p></div>
+          </div>
         {% endif %}
-      </div>
+      </section>
+      <section class="panel">
+        <h2>{% translate "Riesgo y mitigación" %}</h2>
+        <dl class="facts">
+          <dt>{% translate "Riesgo" %}</dt><dd class="pre">{{ impacto.riesgo_descripcion|default:"—" }}</dd>
+          <dt>{% translate "Medida" %}</dt><dd class="pre">{{ impacto.medida|default:"—" }}</dd>
+          <dt>{% translate "Criterio de cierre" %} {% ayuda "criterio_cierre" %}</dt>
+          <dd>{% if impacto.tiene_criterio_cierre %}{{ impacto.criterio_evidencia }}{% if impacto.criterio_meta is not None %} · {% translate "meta" %} {{ impacto.criterio_meta|floatformat:"-2" }}{% endif %} — {{ impacto.criterio_descripcion }}{% else %}<span class="muted">{% translate "Sin definir" %}</span>{% endif %}</dd>
+        </dl>
+      </section>
+    {% if verificacion %}
+    <section class="panel" id="verificacion">
+      <h2>{% translate "Verificación de competencias" %} {% ayuda "verificacion" %}</h2>
+      <p class="muted small">{% if impacto.grupo %}{% blocktranslate with g=impacto.grupo %}Personas del grupo {{ g }}.{% endblocktranslate %}{% endif %}
+        {% if impacto.criterio_meta is not None %}{% translate "Meta del criterio de cierre" %}: {{ impacto.criterio_meta|floatformat:"-2" }}.{% endif %}</p>
+      <ul class="list">{% for v in verificacion %}
+        <li><span>{{ v.cuestionario.codigo }} · {{ v.cuestionario.titulo }}</span>
+          <span>{% if v.aprobados is None %}<span class="muted small">{% translate "Resultados ocultos: muy pocas respuestas para proteger la confidencialidad." %}</span>
+          {% else %}<strong>{{ v.pct_sobre_invitados }} %</strong> {% translate "del grupo aprobó" %} <span class="muted small">({{ v.aprobados }}/{{ v.invitados }})</span>{% endif %}</span></li>
+      {% endfor %}</ul>
     </section>
-  {% endif %}
+    {% endif %}
 
-  {% if transitions %}
-    <section class="panel">
-      <h2>{% translate "Estado" %}</h2>
-      {% if missing and impacto.estado == "propuesto" %}
-        <p class="muted small">{% translate "Para evaluar faltan" %}: {{ missing|join:", " }}.</p>
+    {% if certificacion %}
+    <section class="panel" id="certificacion">
+      <h2>{% translate "Certificación del líder" %}</h2>
+      {% if certificacion.resumen %}{% with r=certificacion.resumen %}
+        <p>{{ r.evaluados }} {% translate "evaluados" %} · <strong>{{ r.certificado }}</strong> {% translate "certificados" %} · {{ r.en_refuerzo }} {% translate "en refuerzo" %} · <span class="muted">{{ r.pendiente }} {% translate "pendientes" %}, {{ r.aplicado }} {% translate "por firmar" %}</span></p>
+      {% endwith %}{% else %}<p class="muted">{% translate "Requiere certificación del líder; aún no hay lista de observación." %}</p>{% endif %}
+    </section>
+    {% endif %}
+
+    <section class="panel" id="dependencias">
+      <h2>{% translate "Dependencias" %}</h2>
+      {% if open_prerequisites %}
+        <p class="msg msg-warning"><strong>{% translate "Bloqueado" %}:</strong>
+          {% translate "depende de impactos aún abiertos" %}:
+          {% for p in open_prerequisites %}<a href="{% url 'matriz:detalle' request.client.slug p.numero %}">{{ p.codigo }}</a> ({{ p.get_estado_display }}){% if not forloop.last %}, {% endif %}{% endfor %}.
+          {% translate "Es solo un aviso: no impide cambiar el estado." %}</p>
       {% endif %}
-      <div class="transitions">
-      {% for t in transitions %}
-        <form method="post" action="{% url 'matriz:cambiar_estado' request.client.slug impacto.numero %}" class="transition">
-          {% csrf_token %}
-          <input type="hidden" name="hacia" value="{{ t.target }}">
-          {% if t.needs_reason %}<input type="text" name="motivo" placeholder="{% translate 'Motivo' %}" aria-label="{% translate 'Motivo' %}" required>{% endif %}
-          <button class="btn{% if t.target == 'descartado' %} secondary{% endif %}">{{ t.label }}</button>
-        </form>
-      {% endfor %}
+      <div class="grid-2">
+        <div>
+          <h3>{% translate "Depende de" %} {% ayuda "dependencia" %}</h3>
+          {% if dependencias %}<ul class="list">
+            {% for d in dependencias %}<li>
+              <span><a href="{% url 'matriz:detalle' request.client.slug d.depende_de.numero %}">{{ d.depende_de.codigo }} · {{ d.depende_de.titulo }}</a>
+                <span class="tag">{{ d.depende_de.get_estado_display }}</span></span>
+              {% if can_link %}<form method="post" action="{% url 'matriz:quitar_dependencia' request.client.slug impacto.numero d.pk %}">{% csrf_token %}
+                <button class="link danger small">{% translate "Quitar" %}</button></form>{% endif %}
+            </li>{% endfor %}
+          </ul>{% else %}<p class="muted">{% translate "Ninguno." %}</p>{% endif %}
+          {% if can_link and link_candidates %}
+            <form method="post" action="{% url 'matriz:agregar_dependencia' request.client.slug impacto.numero %}" class="row dep-add">
+              {% csrf_token %}
+              <select name="depende_de" required aria-label="{% translate 'Impacto del que depende' %}">
+                <option value="">{% translate "Agregar: depende de…" %}</option>
+                {% for c in link_candidates %}<option value="{{ c.pk }}">{{ c.codigo }} · {{ c.titulo|truncatechars:60 }}</option>{% endfor %}
+              </select>
+              <button class="btn secondary">{% translate "Agregar" %}</button>
+            </form>
+          {% endif %}
+        </div>
+        <div>
+          <h3>{% translate "Dependen de este" %}</h3>
+          {% if dependientes %}<ul class="list">
+            {% for d in dependientes %}<li><a href="{% url 'matriz:detalle' request.client.slug d.numero %}">{{ d.codigo }} · {{ d.titulo }}</a> <span class="state" data-estado="{{ d.estado }}">{{ d.get_estado_display }}</span></li>{% endfor %}
+          </ul>{% else %}<p class="muted">{% translate "Ninguno." %}</p>{% endif %}
+        </div>
       </div>
     </section>
-  {% endif %}
 
-  <div class="grid-2">
-    <section class="panel">
-      <h2>{% translate "Identificación" %}</h2>
-      <dl class="facts">
-        <dt>{% translate "Descripción" %}</dt><dd class="pre">{{ impacto.descripcion }}</dd>
-        {% if impacto.situacion_actual %}<dt>{% translate "Situación actual" %}</dt><dd class="pre">{{ impacto.situacion_actual }}</dd>{% endif %}
-        {% if impacto.situacion_futura %}<dt>{% translate "Situación futura" %}</dt><dd class="pre">{{ impacto.situacion_futura }}</dd>{% endif %}
-        <dt>{% translate "Origen" %}</dt><dd>{{ impacto.origen|default:"—" }}</dd>
-        <dt>{% translate "Tipo" %}</dt><dd>{{ impacto.tipo|default:"—" }}</dd>
-        <dt>{% translate "Tiempo" %}</dt><dd>{% include "includes/tiempo_tag.html" with tiempo=impacto.tiempo %}{% ayuda_catalogo impacto.tiempo %}</dd>
-        <dt>{% translate "Grupo" %}</dt><dd>{{ impacto.grupo|default:"—" }}{% if impacto.personas_impactadas %} · {{ impacto.personas_impactadas }} {% translate "personas" %}{% endif %}</dd>
-      </dl>
+    {% if ruta.view or ruta.edit %}
+    <section class="panel" id="actividades">
+      <div class="row">
+        <h2>{% translate "Actividades de la Ruta" %}</h2>
+        {% if ruta.edit %}<a href="{% url 'ruta:crear' request.client.slug %}?impacto={{ impacto.numero }}">{% translate "+ Nueva actividad para este impacto" %}</a>{% endif %}
+      </div>
+      {% if descubierto %}<p class="msg msg-warning">{% translate "Impacto descubierto: está activo y no tiene actividades en la Ruta." %}</p>{% endif %}
+      {% if actividades %}<ul class="list">
+        {% for a in actividades %}<li><a href="{% url 'ruta:detalle' request.client.slug a.numero %}">{{ a.codigo }} · {{ a.titulo }}</a>
+          <span class="muted small">{{ a.frente }} · {{ a.get_estado_display }}</span></li>{% endfor %}
+      </ul>{% elif not descubierto %}<p class="muted">{% translate "Sin actividades." %}</p>{% endif %}
     </section>
-    <section class="panel">
-      <h2>{% translate "Evaluación y riesgo" %}</h2>
-      <dl class="facts">
-        <dt>{% translate "Magnitud" %}</dt><dd>{{ impacto.magnitud|default:"—" }}</dd>
-        <dt>{% translate "Resistencia / preparación" %}</dt><dd>{{ impacto.resistencia|default:"—" }} / {{ impacto.preparacion|default:"—" }}</dd>
-        <dt>{% translate "Probabilidad × severidad" %}</dt><dd>{{ impacto.probabilidad|default:"—" }} × {{ impacto.severidad|default:"—" }}</dd>
-        {% if impacto.riesgo_descripcion %}<dt>{% translate "Riesgo" %}</dt><dd class="pre">{{ impacto.riesgo_descripcion }}</dd>{% endif %}
-        <dt>{% translate "Prioridad calculada" %} {% ayuda "prioridad" %}</dt><dd>{{ impacto.get_prioridad_calculada_display|default:"—" }}</dd>
-        {% if impacto.prioridad_ajustada %}<dt>{% translate "Prioridad ajustada" %}</dt><dd>{{ impacto.get_prioridad_ajustada_display }} — {{ impacto.prioridad_justificacion }}</dd>{% endif %}
-      </dl>
+    {% endif %}
+
+    <section class="panel" id="adjuntos">
+      <h2>{% translate "Archivos y enlaces" %}</h2>
+      {% with adjuntos=impacto.adjuntos.all %}
+        {% if adjuntos %}<ul class="list">
+          {% for a in adjuntos %}<li>
+            {% if a.archivo %}<a href="{% url 'matriz:descargar_adjunto' request.client.slug impacto.numero a.pk %}">{{ a.nombre }}</a>
+            {% else %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer">{{ a.nombre }}</a>{% endif %}
+            <span class="muted small">{{ a.fecha|date:"SHORT_DATE_FORMAT" }}</span>
+          </li>{% endfor %}
+        </ul>{% else %}<p class="muted">{% translate "Sin adjuntos." %}</p>{% endif %}
+      {% endwith %}
       {% if can_edit %}
-        <details>
-          <summary>{% translate "Ajustar prioridad" %}</summary>
-          <form method="post" action="{% url 'matriz:ajustar_prioridad' request.client.slug impacto.numero %}" class="form">
-            {% csrf_token %}{{ priority_form }}
-            <button class="btn">{% translate "Guardar ajuste" %}</button>
+        <details><summary>{% translate "Agregar archivo o enlace" %}</summary>
+          <form method="post" enctype="multipart/form-data" action="{% url 'matriz:adjuntar' request.client.slug impacto.numero %}" class="form">
+            {% csrf_token %}{{ adjunto_form }}
+            <button class="btn">{% translate "Agregar" %}</button>
           </form>
         </details>
       {% endif %}
     </section>
-    <section class="panel">
-      <h2>{% translate "Derivación" %} {% ayuda "derivacion" %}</h2>
-      <dl class="facts">
-        <dt>{% translate "Comunicación · movilización · formación" %}</dt>
-        <dd>{{ impacto.requiere_comunicacion|yesno:"Sí,No,—" }} · {{ impacto.requiere_movilizacion|yesno:"Sí,No,—" }} · {{ impacto.requiere_formacion|yesno:"Sí,No,—" }}</dd>
-        <dt>{% translate "Cambio en el conocimiento" %}</dt><dd>{{ impacto.tipo_cambio_conocimiento|default:"—" }}</dd>
-        {% if impacto.requiere_formacion %}<dt>{% translate "Formación" %}</dt><dd>{{ impacto.get_formacion_criticidad_display|default:"—" }} · {{ impacto.formacion_momento|default:"—" }}</dd>{% endif %}
-      </dl>
+
+    <section class="panel" id="comentarios">
+      <h2>{% translate "Comentarios" %}</h2>
+      {% for c in impacto.comentarios.all %}
+        <div class="comment"><strong>{{ c.autor.display_name }}</strong> <span class="muted small">{{ c.fecha|date:"SHORT_DATETIME_FORMAT" }}</span><p class="pre">{{ c.texto }}</p></div>
+      {% empty %}<p class="muted">{% translate "Sin comentarios." %}</p>{% endfor %}
+      <form method="post" action="{% url 'matriz:comentar' request.client.slug impacto.numero %}" class="form">
+        {% csrf_token %}{{ comentario_form }}
+        <button class="btn">{% translate "Comentar" %}</button>
+      </form>
     </section>
+
     <section class="panel">
-      <h2>{% translate "Mitigación y cierre" %}</h2>
-      <dl class="facts">
-        {% if impacto.medida %}<dt>{% translate "Medida" %}</dt><dd class="pre">{{ impacto.medida }}</dd>{% endif %}
-        <dt>{% translate "Responsable" %}</dt><dd>{{ impacto.responsable.display_name|default:"—" }}{% if impacto.responsable_categoria %} · {{ impacto.responsable_categoria }}{% endif %}</dd>
-        <dt>{% translate "Fecha compromiso" %}</dt><dd>{{ impacto.fecha_compromiso|date:"SHORT_DATE_FORMAT"|default:"—" }}</dd>
-        <dt>{% translate "Criterio de cierre" %} {% ayuda "criterio_cierre" %}</dt>
-        <dd>{% if impacto.tiene_criterio_cierre %}{{ impacto.criterio_evidencia }}{% if impacto.criterio_meta is not None %} · {% translate "meta" %} {{ impacto.criterio_meta|floatformat:"-2" }}{% endif %} — {{ impacto.criterio_descripcion }}{% else %}<span class="muted">{% translate "Sin definir" %}</span>{% endif %}</dd>
-        <dt>{% translate "Certificación del líder" %} {% ayuda "certificacion_lider" %}</dt><dd>{{ impacto.requiere_certificacion_lider|yesno:"Sí,No" }}</dd>
-      </dl>
-    </section>
-  </div>
-
-  {% if verificacion %}
-  <section class="panel" id="verificacion">
-    <h2>{% translate "Verificación de competencias" %} {% ayuda "verificacion" %}</h2>
-    <p class="muted small">{% if impacto.grupo %}{% blocktranslate with g=impacto.grupo %}Personas del grupo {{ g }}.{% endblocktranslate %}{% endif %}
-      {% if impacto.criterio_meta is not None %}{% translate "Meta del criterio de cierre" %}: {{ impacto.criterio_meta|floatformat:"-2" }}.{% endif %}</p>
-    <ul class="list">{% for v in verificacion %}
-      <li><span>{{ v.cuestionario.codigo }} · {{ v.cuestionario.titulo }}</span>
-        <span>{% if v.aprobados is None %}<span class="muted small">{% translate "Resultados ocultos: muy pocas respuestas para proteger la confidencialidad." %}</span>
-        {% else %}<strong>{{ v.pct_sobre_invitados }} %</strong> {% translate "del grupo aprobó" %} <span class="muted small">({{ v.aprobados }}/{{ v.invitados }})</span>{% endif %}</span></li>
-    {% endfor %}</ul>
-  </section>
-  {% endif %}
-
-  {% if certificacion %}
-  <section class="panel" id="certificacion">
-    <h2>{% translate "Certificación del líder" %}</h2>
-    {% if certificacion.resumen %}{% with r=certificacion.resumen %}
-      <p>{{ r.evaluados }} {% translate "evaluados" %} · <strong>{{ r.certificado }}</strong> {% translate "certificados" %} · {{ r.en_refuerzo }} {% translate "en refuerzo" %} · <span class="muted">{{ r.pendiente }} {% translate "pendientes" %}, {{ r.aplicado }} {% translate "por firmar" %}</span></p>
-    {% endwith %}{% else %}<p class="muted">{% translate "Requiere certificación del líder; aún no hay lista de observación." %}</p>{% endif %}
-  </section>
-  {% endif %}
-
-  <section class="panel" id="dependencias">
-    <h2>{% translate "Dependencias" %}</h2>
-    {% if open_prerequisites %}
-      <p class="msg msg-warning"><strong>{% translate "Bloqueado" %}:</strong>
-        {% translate "depende de impactos aún abiertos" %}:
-        {% for p in open_prerequisites %}<a href="{% url 'matriz:detalle' request.client.slug p.numero %}">{{ p.codigo }}</a> ({{ p.get_estado_display }}){% if not forloop.last %}, {% endif %}{% endfor %}.
-        {% translate "Es solo un aviso: no impide cambiar el estado." %}</p>
-    {% endif %}
-    <div class="grid-2">
-      <div>
-        <h3>{% translate "Depende de" %} {% ayuda "dependencia" %}</h3>
-        {% if dependencias %}<ul class="list">
-          {% for d in dependencias %}<li>
-            <span><a href="{% url 'matriz:detalle' request.client.slug d.depende_de.numero %}">{{ d.depende_de.codigo }} · {{ d.depende_de.titulo }}</a>
-              <span class="tag">{{ d.depende_de.get_estado_display }}</span></span>
-            {% if can_link %}<form method="post" action="{% url 'matriz:quitar_dependencia' request.client.slug impacto.numero d.pk %}">{% csrf_token %}
-              <button class="link danger small">{% translate "Quitar" %}</button></form>{% endif %}
-          </li>{% endfor %}
-        </ul>{% else %}<p class="muted">{% translate "Ninguno." %}</p>{% endif %}
-        {% if can_link and link_candidates %}
-          <form method="post" action="{% url 'matriz:agregar_dependencia' request.client.slug impacto.numero %}" class="row dep-add">
-            {% csrf_token %}
-            <select name="depende_de" required aria-label="{% translate 'Impacto del que depende' %}">
-              <option value="">{% translate "Agregar: depende de…" %}</option>
-              {% for c in link_candidates %}<option value="{{ c.pk }}">{{ c.codigo }} · {{ c.titulo|truncatechars:60 }}</option>{% endfor %}
-            </select>
-            <button class="btn secondary">{% translate "Agregar" %}</button>
-          </form>
-        {% endif %}
-      </div>
-      <div>
-        <h3>{% translate "Dependen de este" %}</h3>
-        {% if dependientes %}<ul class="list">
-          {% for d in dependientes %}<li><a href="{% url 'matriz:detalle' request.client.slug d.numero %}">{{ d.codigo }} · {{ d.titulo }}</a> <span class="state" data-estado="{{ d.estado }}">{{ d.get_estado_display }}</span></li>{% endfor %}
-        </ul>{% else %}<p class="muted">{% translate "Ninguno." %}</p>{% endif %}
-      </div>
-    </div>
-  </section>
-
-  {% if ruta.view or ruta.edit %}
-  <section class="panel" id="actividades">
-    <div class="row">
-      <h2>{% translate "Actividades de la Ruta" %}</h2>
-      {% if ruta.edit %}<a href="{% url 'ruta:crear' request.client.slug %}?impacto={{ impacto.numero }}">{% translate "+ Nueva actividad para este impacto" %}</a>{% endif %}
-    </div>
-    {% if descubierto %}<p class="msg msg-warning">{% translate "Impacto descubierto: está activo y no tiene actividades en la Ruta." %}</p>{% endif %}
-    {% if actividades %}<ul class="list">
-      {% for a in actividades %}<li><a href="{% url 'ruta:detalle' request.client.slug a.numero %}">{{ a.codigo }} · {{ a.titulo }}</a>
-        <span class="muted small">{{ a.frente }} · {{ a.get_estado_display }}</span></li>{% endfor %}
-    </ul>{% elif not descubierto %}<p class="muted">{% translate "Sin actividades." %}</p>{% endif %}
-  </section>
-  {% endif %}
-
-  <section class="panel" id="adjuntos">
-    <h2>{% translate "Archivos y enlaces" %}</h2>
-    {% with adjuntos=impacto.adjuntos.all %}
-      {% if adjuntos %}<ul class="list">
-        {% for a in adjuntos %}<li>
-          {% if a.archivo %}<a href="{% url 'matriz:descargar_adjunto' request.client.slug impacto.numero a.pk %}">{{ a.nombre }}</a>
-          {% else %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer">{{ a.nombre }}</a>{% endif %}
-          <span class="muted small">{{ a.fecha|date:"SHORT_DATE_FORMAT" }}</span>
-        </li>{% endfor %}
-      </ul>{% else %}<p class="muted">{% translate "Sin adjuntos." %}</p>{% endif %}
-    {% endwith %}
-    {% if can_edit %}
-      <details><summary>{% translate "Agregar archivo o enlace" %}</summary>
-        <form method="post" enctype="multipart/form-data" action="{% url 'matriz:adjuntar' request.client.slug impacto.numero %}" class="form">
-          {% csrf_token %}{{ adjunto_form }}
-          <button class="btn">{% translate "Agregar" %}</button>
-        </form>
-      </details>
-    {% endif %}
-  </section>
-
-  <section class="panel" id="comentarios">
-    <h2>{% translate "Comentarios" %}</h2>
-    {% for c in impacto.comentarios.all %}
-      <div class="comment"><strong>{{ c.autor.display_name }}</strong> <span class="muted small">{{ c.fecha|date:"SHORT_DATETIME_FORMAT" }}</span><p class="pre">{{ c.texto }}</p></div>
-    {% empty %}<p class="muted">{% translate "Sin comentarios." %}</p>{% endfor %}
-    <form method="post" action="{% url 'matriz:comentar' request.client.slug impacto.numero %}" class="form">
-      {% csrf_token %}{{ comentario_form }}
-      <button class="btn">{% translate "Comentar" %}</button>
-    </form>
-  </section>
-
-  <section class="panel">
-    <h2>{% translate "Historial" %}</h2>
-    <ul class="list">
-      {% for t in transiciones %}
-        <li><span>{{ t.get_desde_display }} → <strong>{{ t.get_hacia_display }}</strong>{% if t.motivo %}: {{ t.motivo }}{% endif %}</span>
-            <span class="muted small">{{ t.usuario.display_name }} · {{ t.fecha|date:"SHORT_DATETIME_FORMAT" }}</span></li>
-      {% endfor %}
-    </ul>
-    <details><summary>{% translate "Cambios en los campos" %}</summary>
+      <h2>{% translate "Historial" %}</h2>
       <ul class="list">
-      {% for record, fields in historial %}
-        <li><span>{{ fields|join:", " }}</span>
-            <span class="muted small">{{ record.history_user.display_name|default:"—" }} · {{ record.history_date|date:"SHORT_DATETIME_FORMAT" }}</span></li>
-      {% endfor %}
+        {% for t in transiciones %}
+          <li><span>{{ t.get_desde_display }} → <strong>{{ t.get_hacia_display }}</strong>{% if t.motivo %}: {{ t.motivo }}{% endif %}</span>
+              <span class="muted small">{{ t.usuario.display_name }} · {{ t.fecha|date:"SHORT_DATETIME_FORMAT" }}</span></li>
+        {% endfor %}
       </ul>
-    </details>
-    <p class="muted small">{% translate "Registrado por" %} {{ impacto.registrado_por.display_name }} · {{ impacto.created_at|date:"SHORT_DATETIME_FORMAT" }}</p>
-  </section>
+      <details><summary>{% translate "Cambios en los campos" %}</summary>
+        <ul class="list">
+        {% for record, fields in historial %}
+          <li><span>{{ fields|join:", " }}</span>
+              <span class="muted small">{{ record.history_user.display_name|default:"—" }} · {{ record.history_date|date:"SHORT_DATETIME_FORMAT" }}</span></li>
+        {% endfor %}
+        </ul>
+      </details>
+    </section>
+    </div>
+    <aside class="object-side" aria-label="{% translate 'Estado y propiedades' %}">
+    {% if transitions %}
+      <section class="panel side-actions">
+        <h2>{% translate "Estado" %}</h2>
+        {% if missing and impacto.estado == "propuesto" %}
+          <p class="muted small">{% translate "Para evaluar faltan" %}: {{ missing|join:", " }}.</p>
+        {% endif %}
+        <div class="transitions">
+        {% for t in transitions %}
+          <form method="post" action="{% url 'matriz:cambiar_estado' request.client.slug impacto.numero %}" class="transition">
+            {% csrf_token %}
+            <input type="hidden" name="hacia" value="{{ t.target }}">
+            {% if t.needs_reason %}<input type="text" name="motivo" placeholder="{% translate 'Motivo' %}" aria-label="{% translate 'Motivo' %}" required>{% endif %}
+            <button class="btn{% if t.target == 'descartado' or t.needs_reason %} secondary{% endif %}">{{ t.label }}</button>
+          </form>
+        {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+      <section class="panel">
+        <h2>{% translate "Propiedades" %}</h2>
+        <dl class="props">
+          <dt>{% translate "Grupo" %}</dt><dd>{{ impacto.grupo|default:"—" }}{% if impacto.personas_impactadas %}<span class="muted small"> · {{ impacto.personas_impactadas }} {% translate "personas" %}</span>{% endif %}</dd>
+          <dt>{% translate "Responsable" %}</dt><dd>{{ impacto.responsable.display_name|default:"—" }}{% if impacto.responsable_categoria %}<span class="muted small"> · {{ impacto.responsable_categoria }}</span>{% endif %}</dd>
+          <dt>{% translate "Fecha compromiso" %}</dt><dd>{{ impacto.fecha_compromiso|date:"SHORT_DATE_FORMAT"|default:"—" }}</dd>
+          <dt>{% translate "Tiempo" %}</dt><dd>{% include "includes/tiempo_tag.html" with tiempo=impacto.tiempo %}{% ayuda_catalogo impacto.tiempo %}</dd>
+          <dt>{% translate "Tipo" %}</dt><dd>{{ impacto.tipo|default:"—" }}</dd>
+          <dt>{% translate "Origen" %}</dt><dd>{{ impacto.origen|default:"—" }}</dd>
+        </dl>
+      </section>
+      <section class="panel">
+        <h2>{% translate "Evaluación" %}</h2>
+        <dl class="props">
+          <dt>{% translate "Prioridad" %} {% ayuda "prioridad" %}</dt>
+          <dd>{% if impacto.prioridad %}{% include "matriz/_badges.html" %}{% else %}—{% endif %}
+            {% if impacto.prioridad_ajustada %}<span class="muted small d-block">{% translate "Ajustada; calculada" %}: {{ impacto.get_prioridad_calculada_display|default:"—" }}. {{ impacto.prioridad_justificacion }}</span>{% endif %}</dd>
+          <dt>{% translate "Riesgo" %} {% ayuda "riesgo" %}</dt><dd>{% if impacto.riesgo_nivel %}{{ impacto.get_riesgo_nivel_display }} <span class="muted small">({{ impacto.riesgo_puntaje }})</span>{% else %}—{% endif %}</dd>
+          <dt>{% translate "Prob. × severidad" %}</dt><dd>{{ impacto.probabilidad|default:"—" }} × {{ impacto.severidad|default:"—" }}</dd>
+          <dt>{% translate "Magnitud" %}</dt><dd>{{ impacto.magnitud|default:"—" }}</dd>
+          <dt>{% translate "Resistencia / preparación" %}</dt><dd>{{ impacto.resistencia|default:"—" }} / {{ impacto.preparacion|default:"—" }}</dd>
+        </dl>
+        {% if can_edit %}
+          <details class="side-details">
+            <summary>{% translate "Ajustar prioridad" %}</summary>
+            <form method="post" action="{% url 'matriz:ajustar_prioridad' request.client.slug impacto.numero %}" class="form">
+              {% csrf_token %}{{ priority_form }}
+              <button class="btn">{% translate "Guardar ajuste" %}</button>
+            </form>
+          </details>
+        {% endif %}
+      </section>
+      <section class="panel">
+        <h2>{% translate "Derivación" %} {% ayuda "derivacion" %}</h2>
+        <ul class="chips">
+          {% for nombre, valor in derivacion %}<li class="flag{% if valor %} ok{% endif %}">{% if valor %}✓{% elif valor is None %}?{% else %}✕{% endif %} {{ nombre }}</li>{% endfor %}
+        </ul>
+        <dl class="props">
+          <dt>{% translate "Cambio en el conocimiento" %}</dt><dd>{{ impacto.tipo_cambio_conocimiento|default:"—" }}</dd>
+          {% if impacto.requiere_formacion %}<dt>{% translate "Formación" %}</dt><dd>{{ impacto.get_formacion_criticidad_display|default:"—" }} · {{ impacto.formacion_momento|default:"—" }}</dd>{% endif %}
+          <dt>{% translate "Certificación del líder" %} {% ayuda "certificacion_lider" %}</dt><dd>{{ impacto.requiere_certificacion_lider|yesno:"Sí,No" }}</dd>
+        </dl>
+      </section>
+      <p class="muted small side-foot">{% translate "Registrado por" %} {{ impacto.registrado_por.display_name }} · {{ impacto.created_at|date:"SHORT_DATETIME_FORMAT" }}</p>
+    </aside>
+  </div>
 {% endblock %}

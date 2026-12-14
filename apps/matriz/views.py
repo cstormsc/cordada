@@ -193,6 +193,11 @@ def detalle(request, client_slug, numero):
             "transitions": workflow.available(impacto) if can_edit else [],
             "missing": workflow.missing_fields(impacto),
             "priority_form": PriorityOverrideForm(instance=impacto),
+            "derivacion": [
+                (_("Comunicación"), impacto.requiere_comunicacion),
+                (_("Movilización"), impacto.requiere_movilizacion),
+                (_("Formación"), impacto.requiere_formacion),
+            ],
             "comentario_form": ComentarioForm(),
             "adjunto_form": AdjuntoForm(),
             "grupos": GrupoImpactado.objects.filter(is_active=True),
