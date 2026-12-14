@@ -13,7 +13,7 @@
   <script src="{% asset 'js/ayuda.js' %}" defer></script>
   {% block head %}{% endblock %}
 </head>
-<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' class="{% if nav_modules is not None %}has-sidenav{% endif %}" x-data="{ navOpen: false }">
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' class="{% if nav_modules is not None %}has-sidenav{% endif %}" x-data="{ navOpen: false }" @keydown.escape.window="if (navOpen) { navOpen = false; $nextTick(() => document.querySelector('.nav-toggle')?.focus()) }">
   <a class="skip-link" href="#main">{% translate "Ir al contenido" %}</a>
   <header class="topbar">
     <div class="topbar-inner">
