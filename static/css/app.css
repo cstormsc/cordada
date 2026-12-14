@@ -831,3 +831,18 @@ details.guia-item[open] > summary { border-bottom: 1px solid var(--line); border
 @media (prefers-reduced-motion: reduce) { details.guia-item > summary::before { transition: none; } }
 #metodologia > h2, #catalogos > h2, #escalas > h2, #glosario > h2, .guia-riesgo > h2 { margin: 1.75rem 0 0.7rem; }
 .guia-body [id] { scroll-margin-top: calc(var(--topbar-h) + 0.75rem); }
+
+/* Guía de campo: the assistant, split in text and illustration */
+.guia-pregunta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 22rem); align-items: stretch; margin: 0 0 1rem; overflow: hidden; background: linear-gradient(120deg, var(--surface) 45%, var(--tint)); border: 1px solid var(--accent-soft); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.guia-pregunta-texto { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.55rem; padding: 1.4rem 1.6rem; }
+.guia-pregunta-texto h2 { margin: 0; font-size: 1.35rem; }
+.guia-pregunta-texto p { margin: 0; max-width: 34rem; color: var(--muted); }
+.guia-pregunta-eyebrow { font-size: 0.75rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-mid) !important; }
+.guia-pregunta .btn { margin-top: 0.4rem; display: inline-flex; align-items: center; gap: 0.5rem; }
+.guia-pregunta .btn svg { width: 1.15rem; height: 1.15rem; }
+.btn-lg { padding: 0.65rem 1.2rem; font-size: 1rem; }
+.guia-pregunta-arte { display: block; width: 100%; height: 100%; min-height: 11rem; object-fit: cover; border-left: 1px solid var(--accent-soft); }
+@media (max-width: 40rem) {
+  .guia-pregunta { grid-template-columns: 1fr; }
+  .guia-pregunta-arte { order: -1; height: auto; aspect-ratio: 36 / 19; min-height: 0; border-left: 0; border-bottom: 1px solid var(--accent-soft); }
+}
