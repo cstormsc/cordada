@@ -3,7 +3,7 @@
 {% block title %}{% if leccion.pk %}{{ leccion.titulo }}{% else %}{% translate "Nueva lección" %}{% endif %} · {{ curso.codigo }}{% endblock %}
 {% block head %}{% if leccion.pk %}<script src="{% static 'vendor/sortable.min.js' %}" defer></script><script src="{% asset 'js/lecciones.js' %}" defer></script>{% endif %}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'aprendizaje:curso' request.client.slug curso.numero %}">← {{ curso.codigo }} {{ curso.titulo }}</a></p>
+  <p class="backlink"><a href="{% url 'aprendizaje:curso' request.client.slug curso.numero %}">← {{ curso.codigo }} {{ curso.titulo }}</a></p>
   <div class="row">
     <h1>{% if leccion.pk %}<span class="muted">{% translate "Lección" %} {{ leccion.orden }}</span> {{ leccion.titulo }}{% else %}{% translate "Nueva lección" %}{% endif %}</h1>
     {% if leccion.pk and bloques %}<a class="btn secondary" href="{% url 'aprendizaje:vista_previa_leccion' request.client.slug curso.numero leccion.pk %}">{% translate "Vista previa" %}</a>{% endif %}

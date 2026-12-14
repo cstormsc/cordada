@@ -2,7 +2,7 @@
 {% load i18n %}
 {% block title %}{% translate "Guía de campo" %} · Cordada{% endblock %}
 {% block content %}
-  <p><a href="{% url 'plataforma:client_list' %}">← {% translate "Clientes" %}</a></p>
+  <p class="backlink"><a href="{% url 'plataforma:client_list' %}">← {% translate "Clientes" %}</a></p>
   <h1>{% translate "Guía de campo" %}</h1>
   {% url 'plataforma:catalog_index' as catalogos_url %}
   <p class="muted">{% blocktranslate %}Material de la metodología y plantillas, iguales para todos los clientes. Las escalas y los catálogos del sistema se muestran en la guía con sus definiciones; se editan en <a href="{{ catalogos_url }}">Catálogos y escalas</a>.{% endblocktranslate %}</p>

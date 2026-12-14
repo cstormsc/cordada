@@ -2,7 +2,7 @@
 {% load i18n %}
 {% block title %}{% translate "Historial del asistente" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'asistente:index' request.client.slug %}">← {% translate "Asistente" %}</a></p>
+  <p class="backlink"><a href="{% url 'asistente:index' request.client.slug %}">← {% translate "Asistente" %}</a></p>
   <h1>{% translate "Historial de consultas" %}</h1>
   <p class="muted">{% blocktranslate with total=resumen.total utiles=resumen.utiles no_utiles=resumen.no_utiles errores=resumen.errores %}{{ total }} consultas · {{ utiles }} útiles · {{ no_utiles }} no útiles · {{ errores }} con error{% endblocktranslate %}</p>
   {% if consultas %}

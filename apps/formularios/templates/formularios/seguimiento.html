@@ -2,7 +2,7 @@
 {% load i18n guia %}
 {% block title %}{% translate "Seguimiento" %} · {{ lista.titulo }} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'formularios:lista' request.client.slug lista.pk %}">← {{ lista.titulo }}</a></p>
+  <p class="backlink"><a href="{% url 'formularios:lista' request.client.slug lista.pk %}">← {{ lista.titulo }}</a></p>
   <h1>{% translate "Seguimiento de la certificación" %}</h1>
   <p class="muted">{{ lista.impacto.codigo }} · {{ lista.impacto.titulo }}</p>
   <ul class="stats">

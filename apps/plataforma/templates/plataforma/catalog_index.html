@@ -2,7 +2,7 @@
 {% load i18n %}
 {% block title %}{% translate "Catálogos del sistema" %} · Cordada{% endblock %}
 {% block content %}
-  <p><a href="{% url 'plataforma:client_list' %}">← {% translate "Clientes" %}</a></p>
+  <p class="backlink"><a href="{% url 'plataforma:client_list' %}">← {% translate "Clientes" %}</a></p>
   <h1>{% translate "Catálogos del sistema" %}</h1>
   <p class="muted">{% translate "Iguales para todos los clientes. Los códigos no cambian; nombres, ayuda y orden sí." %}</p>
 

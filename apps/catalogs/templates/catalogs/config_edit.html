@@ -3,7 +3,7 @@
 {% block title %}{{ item.name }} · {% translate "Configuración" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
 <div class="narrow">
-  <p><a href="{% url 'catalogs:list' request.client.slug catalog %}">← {{ name|capfirst }}</a></p>
+  <p class="backlink"><a href="{% url 'catalogs:list' request.client.slug catalog %}">← {{ name|capfirst }}</a></p>
   <h1>{{ item.name }}{% if not item.is_active %} <span class="tag">{% translate "Inactivo" %}</span>{% endif %}</h1>
   <form method="post" class="form">
     {% csrf_token %}

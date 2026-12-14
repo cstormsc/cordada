@@ -2,7 +2,7 @@
 {% load i18n %}
 {% block title %}{% translate "Indicadores del dashboard" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'catalogs:index' request.client.slug %}">← {% translate "Configuración" %}</a></p>
+  <p class="backlink"><a href="{% url 'catalogs:index' request.client.slug %}">← {% translate "Configuración" %}</a></p>
   <h1>{% translate "Indicadores del dashboard" %}</h1>
   <p class="muted">{% translate "Los umbrales están por definir en la metodología: estos valores son un punto de partida. Para indicadores donde menos es mejor (como tickets), el semáforo se invierte." %}</p>
   {% for i, form in rows %}

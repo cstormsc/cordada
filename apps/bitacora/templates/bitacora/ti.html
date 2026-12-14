@@ -2,7 +2,7 @@
 {% load i18n guia %}
 {% block title %}{% translate "TI en vivo" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'bitacora:index' request.client.slug %}">← {% translate "Bitácora" %}</a></p>
+  <p class="backlink"><a href="{% url 'bitacora:index' request.client.slug %}">← {% translate "Bitácora" %}</a></p>
   <h1>{% translate "Tickets derivados a TI" %} {% ayuda "vista_ti" %}</h1>
   <p class="muted small">{% translate "Se actualiza sola cada 15 segundos. Primero los fallos graves; luego, los más antiguos." %}</p>
   <div hx-get="{% url 'bitacora:ti' request.client.slug %}" hx-trigger="every 15s" hx-swap="innerHTML">

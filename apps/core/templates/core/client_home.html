@@ -2,9 +2,11 @@
 {% load i18n guia dashboard_tags %}
 {% block title %}{{ request.client.name }} · Cordada{% endblock %}
 {% block content %}
-  <h1>{{ request.client.name }}</h1>
-  <div class="row">
-    <p class="muted">{% translate "Tu rol" %}: {{ request.membership.get_role_display }}{% ayuda "rol_"|add:request.membership.role %}</p>
+  <div class="row page-head">
+    <div>
+      <h1>{{ request.client.name }}</h1>
+      <p class="muted subtitle">{% translate "Tu rol" %}: {{ request.membership.get_role_display }}{% ayuda "rol_"|add:request.membership.role %}</p>
+    </div>
     {% if can_configure %}<a href="{% url 'catalogs:index' request.client.slug %}">{% translate "Configuración" %}</a>
     {% elif can_assign_groups %}<a href="{% url 'catalogs:personas' request.client.slug %}">{% translate "Personas y grupos" %}</a>{% endif %}
   </div>
@@ -37,36 +39,11 @@
   </section>
   {% endwith %}
 
+  <h2 class="section-title">{% translate "Módulos" %}</h2>
   <ul class="cards">
-    {% for module in modules %}
-      {% if module == "matriz" and module_links.matriz %}
-        {% url 'matriz:tablero' request.client.slug as href %}{% translate "El mapa del terreno: impactos, riesgos y prioridades" as desc %}
-        {% include "core/_module_card.html" with title=module.label %}
-      {% elif module == "matriz" %}
-        {% url 'matriz:crear' request.client.slug as href %}{% translate "Proponer un impacto" as title %}{% translate "Avisa al equipo de cambio de algo que cambia para las personas" as desc %}
-        {% include "core/_module_card.html" %}
-      {% elif module == "ruta" %}
-        {% url 'ruta:index' request.client.slug as href %}{% translate "Las actividades del ascenso, planificadas y hechas" as desc %}
-        {% include "core/_module_card.html" with title=module.label %}
-      {% elif module == "bitacora" %}
-        {% url 'bitacora:index' request.client.slug as href %}{% translate "Lo que pasa en la travesía: tickets y consultas" as desc %}
-        {% include "core/_module_card.html" with title=module.label %}
-      {% elif module == "dashboard" %}
-        {% url 'dashboard:index' request.client.slug as href %}{% translate "El altímetro: indicadores y alertas" as desc %}
-        {% include "core/_module_card.html" with title=module.label %}
-      {% elif module == "guia" %}
-        {% url 'guia:index' request.client.slug as href %}{% translate "Metodología, escalas, plantillas y documentos" as desc %}
-        {% include "core/_module_card.html" with title=module.label %}
-      {% elif module == "formularios" and module_links.formularios %}
-        {% url 'formularios:index' request.client.slug as href %}{% translate "¿Listos para subir? Verificación de competencias" as desc %}
-        {% include "core/_module_card.html" with title=module.label %}
-      {% elif module == "aprendizaje" and module_links.aprendizaje %}
-        {% url 'aprendizaje:index' request.client.slug as href %}{% translate "Cursos para prepararse antes de subir" as desc %}
-        {% include "core/_module_card.html" with title=module.label %}
-      {% elif module == "formularios" and module_links.evaluar %}
-        {% url 'formularios:evaluar_index' request.client.slug as href %}{% translate "Evaluación práctica" as title %}{% translate "Evalúa a tu equipo" as desc %}
-        {% include "core/_module_card.html" %}
-      {% endif %}
+    {% for m in modules %}
+      {% url m.url_name request.client.slug as href %}
+      {% include "core/_module_card.html" with module=m.module title=m.title desc=m.desc %}
     {% empty %}
       <li class="muted">{% translate "Tu rol no tiene módulos activos en este cliente." %}</li>
     {% endfor %}

@@ -3,7 +3,7 @@
 {% block title %}{{ curso.codigo }} · {{ request.client.name }}{% endblock %}
 {% block head %}{% if curso.is_draft and can_design %}<script src="{% static 'vendor/sortable.min.js' %}" defer></script><script src="{% asset 'js/lecciones.js' %}" defer></script>{% endif %}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'aprendizaje:index' request.client.slug %}">← {% translate "Ascenso y Aprendizaje" %}</a></p>
+  <p class="backlink"><a href="{% url 'aprendizaje:index' request.client.slug %}">← {% translate "Ascenso y Aprendizaje" %}</a></p>
   <div class="row">
     <h1><span class="muted">{{ curso.codigo }}</span> {{ curso.titulo }}</h1>
     <div class="row">

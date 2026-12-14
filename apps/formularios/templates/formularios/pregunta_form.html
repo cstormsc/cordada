@@ -3,7 +3,7 @@
 {% block title %}{% if p.pk %}{% translate "Editar pregunta" %}{% else %}{% translate "Nueva pregunta" %}{% endif %} · {{ c.codigo }} · {{ request.client.name }}{% endblock %}
 {% block content %}
 <div class="narrow-wide">
-  <p><a href="{% url 'formularios:cuestionario' request.client.slug c.numero %}">← {{ c.codigo }}</a></p>
+  <p class="backlink"><a href="{% url 'formularios:cuestionario' request.client.slug c.numero %}">← {{ c.codigo }}</a></p>
   <h1>{% if p.pk %}{% translate "Editar pregunta" %}{% else %}{% translate "Nueva pregunta" %}{% endif %}</h1>
   <form method="post" class="form panel">
     {% csrf_token %}

@@ -2,7 +2,6 @@
 {% load i18n %}
 {% block title %}{% translate "Configuración" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'client_home' request.client.slug %}">← {{ request.client.name }}</a></p>
   <h1>{% translate "Configuración" %}</h1>
   <ul class="cards">
     <li><a class="card" href="{% url 'catalogs:personas' request.client.slug %}">

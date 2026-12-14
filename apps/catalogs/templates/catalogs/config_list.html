@@ -2,7 +2,7 @@
 {% load i18n %}
 {% block title %}{{ name|capfirst }} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'catalogs:index' request.client.slug %}">← {% translate "Configuración" %}</a></p>
+  <p class="backlink"><a href="{% url 'catalogs:index' request.client.slug %}">← {% translate "Configuración" %}</a></p>
   <h1>{{ name|capfirst }}</h1>
   <p class="muted">{{ help }}</p>
 

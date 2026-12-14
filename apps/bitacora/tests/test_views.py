@@ -1,5 +1,6 @@
 import datetime
 import io
+import re
 
 import pytest
 from django.utils import timezone
@@ -242,3 +243,32 @@ class TestCaptainsAndGroups:
         ws = load_workbook(io.BytesIO(client.get(f"{BASE}exportar/").content)).active
         headers = [c.value for c in ws[1]]
         assert ws.cell(2, headers.index("También les pasa") + 1).value == 1
+
+
+class TestTablero:
+    def test_board_lights_up_only_allowed_steps(self, client, login_as, make_ticket):
+        make_ticket(titulo="Recién llegado")
+        login_as(Role.EQUIPO_CAMBIO)
+        body = client.get(f"{BASE}tablero/").content.decode()
+        columns = re.findall(r'<section class="kcol" data-estado="(\w+)">', body)
+        assert columns == [e.value for e in E]
+        assert "Recién llegado" in body
+        assert 'data-allowed="en_clasificacion"' in body  # a guarded step is left out
+
+    def test_move_follows_the_workflow(self, client, login_as, make_ticket, acme):
+        ticket = make_ticket()
+        login_as(Role.EQUIPO_CAMBIO)
+        url = f"{BASE}{ticket.numero}/mover/"
+        response = client.post(url, {"hacia": "cerrado"})
+        assert response.status_code == 400 and not response.json()["ok"]
+        data = client.post(url, {"hacia": "en_clasificacion"}).json()
+        assert data == {"ok": True, "message": "TCK-001: En clasificación."}
+        with tenant_context(acme):
+            ticket.refresh_from_db()
+        assert ticket.estado == E.EN_CLASIFICACION
+
+    def test_captain_board_is_read_only(self, client, login_as, make_ticket):
+        login_as(Role.CAPITAN)
+        make_ticket(titulo="Ajeno")
+        body = client.get(f"{BASE}tablero/").content.decode()
+        assert "data-editable" not in body and "Ajeno" not in body

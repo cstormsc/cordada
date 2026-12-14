@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db.models import Case, Count, IntegerField, Q, Value, When
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -69,39 +69,88 @@ URGENT_FIRST = Case(
 )
 
 
-@client_member_required
-def index(request, client_slug):
+def _list_context(request):
+    """Filters, summary and the filtered tickets: shared by the list and the board."""
     actions = _actions(request)
     tickets = _visible(request)
     filtro = FiltroForm(request.GET or None)
-    return render(
-        request,
-        "bitacora/index.html",
+    return {
+        "filtro": filtro,
+        "tickets": filtro.filter(tickets)
+        .select_related("categoria", "grupo")
+        .annotate(n_afectados=Count("afectados", distinct=True)),
+        "sees_all": _sees_all(actions),
+        "can_register": A.REGISTER in actions,
+        "sees_ti": A.EDIT_DERIVED in actions,
+        "querystring": request.GET.urlencode(),
+        "resumen": {
+            "nuevos": tickets.filter(estado=EstadoTicket.NUEVO).count(),
+            "en_ti": tickets.filter(estado=EstadoTicket.DERIVADO_TI).count(),
+            "sin_validar": tickets.filter(validado=False)
+            .exclude(
+                estado__in=[
+                    EstadoTicket.NUEVO,
+                    EstadoTicket.EN_CLASIFICACION,
+                    EstadoTicket.CERRADO,
+                ]
+            )
+            .count(),
+        }
+        if _sees_all(actions)
+        else None,
+    }
+
+
+@client_member_required
+def index(request, client_slug):
+    return render(request, "bitacora/index.html", _list_context(request))
+
+
+@client_member_required
+def tablero(request, client_slug):
+    """The tickets as cards in one column per state; drag a card to take the next step."""
+    context = _list_context(request)
+    actions = _actions(request)
+    by_state = {estado: [] for estado in EstadoTicket}
+    can_move = False
+    for ticket in context["tickets"].order_by(URGENT_FIRST, "-created_at"):
+        # Only the steps this role can take now, with their conditions met, light up.
+        steps = [
+            s for s in workflow.available(ticket, actions) if not (s.guard and s.guard(ticket))
+        ]
+        ticket.allowed = ",".join(s.target for s in steps)
+        ticket.needs_reason = ",".join(s.target for s in steps if s.needs_reason)
+        can_move = can_move or bool(steps)
+        by_state[ticket.estado].append(ticket)
+    context["columns"] = list(by_state.items())
+    context["can_move"] = can_move
+    template = "bitacora/_tablero_columnas.html" if request.htmx else "bitacora/tablero.html"
+    return render(request, template, context)
+
+
+@client_member_required
+@require_POST
+def mover(request, client_slug, numero):
+    """JSON endpoint for drag and drop on the board."""
+    ticket = _get(request, numero)
+    try:
+        workflow.transition(
+            ticket,
+            request.POST.get("hacia"),
+            user=request.user,
+            actions=_actions(request),
+            reason=request.POST.get("motivo", ""),
+        )
+    except workflow.TicketError as e:
+        return JsonResponse(
+            {"ok": False, "codigo": ticket.codigo, "errors": e.messages}, status=400
+        )
+    return JsonResponse(
         {
-            "filtro": filtro,
-            "tickets": filtro.filter(tickets)
-            .select_related("categoria", "grupo")
-            .annotate(n_afectados=Count("afectados", distinct=True)),
-            "sees_all": _sees_all(actions),
-            "can_register": A.REGISTER in actions,
-            "sees_ti": A.EDIT_DERIVED in actions,
-            "querystring": request.GET.urlencode(),
-            "resumen": {
-                "nuevos": tickets.filter(estado=EstadoTicket.NUEVO).count(),
-                "en_ti": tickets.filter(estado=EstadoTicket.DERIVADO_TI).count(),
-                "sin_validar": tickets.filter(validado=False)
-                .exclude(
-                    estado__in=[
-                        EstadoTicket.NUEVO,
-                        EstadoTicket.EN_CLASIFICACION,
-                        EstadoTicket.CERRADO,
-                    ]
-                )
-                .count(),
-            }
-            if _sees_all(actions)
-            else None,
-        },
+            "ok": True,
+            "message": _("%(codigo)s: %(estado)s.")
+            % {"codigo": ticket.codigo, "estado": ticket.get_estado_display()},
+        }
     )
 
 

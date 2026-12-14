@@ -1,0 +1,33 @@
+{% load i18n ruta_tags %}
+<div id="board" class="kboard" data-group="actividades"
+     {% if can_edit %}data-editable="1" data-move-url="{% url 'ruta:mover' request.client.slug 0 %}"{% endif %}
+     data-refresh-url="{% url 'ruta:tablero' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}">
+  {% for estado, actividades in columns %}
+    <section class="kcol" data-estado="{{ estado }}">
+      <header class="kcol-head"><span>{{ estado.label }}</span><span class="kcount">{{ actividades|length }}</span></header>
+      <div class="kcol-cards" data-estado="{{ estado }}">
+        {% for a in actividades %}
+          <article class="kcard" data-numero="{{ a.numero }}"{% if can_edit %} data-allowed="{{ a.allowed }}" data-needs-date="{{ a.needs_date }}"{% endif %}>
+            <div class="kcard-top">
+              <a href="{% url 'ruta:detalle' request.client.slug a.numero %}" class="muted small">{{ a.codigo }}</a>
+              <span class="flag">{{ a.frente }}</span>
+            </div>
+            <a href="{% url 'ruta:detalle' request.client.slug a.numero %}" class="kcard-title">{{ a.titulo }}</a>
+            <div class="kcard-meta">
+              {% if a.responsable %}<span>{{ a.responsable.display_name }}</span>{% endif %}
+              {% if a.fecha_real %}<span title="{% translate 'Fecha real' %}">✓ {{ a.fecha_real|date:"SHORT_DATE_FORMAT" }}</span>
+              {% elif a.fecha_planificada %}<span{% if a.cumplimiento == 'no_realizada' %} class="overdue"{% endif %} title="{% translate 'Fecha planificada' %}">{{ a.fecha_planificada|date:"SHORT_DATE_FORMAT" }}</span>{% endif %}
+            </div>
+            <div class="kcard-flags small">
+              {% if a.cumplimiento != 'pendiente' %}{% cumplimiento a.cumplimiento %}{% endif %}
+              {% if not a.impactos.all %}<span class="flag warn">{% translate "Huérfana" %}</span>{% endif %}
+              {% with n=a.grupos.all|length %}{% if n %}<span class="flag" title="{{ a.grupos.all|join:', ' }}">{% blocktranslate count n=n %}{{ n }} grupo{% plural %}{{ n }} grupos{% endblocktranslate %}</span>{% endif %}{% endwith %}
+            </div>
+          </article>
+        {% empty %}
+          <p class="kcol-empty">{% translate "Sin actividades" %}</p>
+        {% endfor %}
+      </div>
+    </section>
+  {% endfor %}
+</div>

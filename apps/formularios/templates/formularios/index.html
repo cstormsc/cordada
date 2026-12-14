@@ -2,7 +2,6 @@
 {% load i18n %}
 {% block title %}{% translate "Formularios" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'client_home' request.client.slug %}">← {{ request.client.name }}</a></p>
   <div class="row">
     <h1>{% translate "Verificación de competencias" %}</h1>
     <div class="row">

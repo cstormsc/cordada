@@ -2,7 +2,7 @@
 {% load i18n guia %}
 {% block title %}{{ lista.titulo }} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'formularios:evaluar_index' request.client.slug %}">← {% translate "Mis evaluaciones" %}</a></p>
+  <p class="backlink"><a href="{% url 'formularios:evaluar_index' request.client.slug %}">← {% translate "Mis evaluaciones" %}</a></p>
   <h1>{{ lista.titulo }}</h1>
   {% if lista.instrucciones %}<p class="pre muted">{{ lista.instrucciones }}</p>{% endif %}
   <ol class="small">{% for c in criterios %}<li>{{ c.texto }}</li>{% endfor %}</ol>

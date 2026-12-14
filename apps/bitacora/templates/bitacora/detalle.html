@@ -2,12 +2,12 @@
 {% load i18n guia %}
 {% block title %}{{ ticket.codigo }} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'bitacora:index' request.client.slug %}">← {% translate "Bitácora" %}</a></p>
+  <p class="backlink"><a href="{% url 'bitacora:index' request.client.slug %}">← {% translate "Bitácora" %}</a></p>
   <div class="row">
     <h1><span class="muted">{{ ticket.codigo }}</span> {{ ticket.titulo }}</h1>
     {% if can_edit %}<a class="btn" href="{% url 'bitacora:editar' request.client.slug ticket.numero %}">{% if ticket.estado == "nuevo" or ticket.estado == "en_clasificacion" %}{% translate "Clasificar / editar" %}{% else %}{% translate "Editar" %}{% endif %}</a>{% endif %}
   </div>
-  <p>{% include "bitacora/_estado.html" with t=ticket %} <span class="muted">{{ ticket.categoria }}</span></p>
+  <p class="object-meta">{% include "bitacora/_estado.html" with t=ticket %} <span class="muted">{{ ticket.categoria }}</span></p>
 
   {% if steps or can_validate %}
   <section class="panel">

@@ -2,7 +2,6 @@
 {% load i18n guia %}
 {% block title %}{% translate "Matriz de Impactos" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'client_home' request.client.slug %}">← {{ request.client.name }}</a></p>
   <div class="row">
     <h1>{% translate "Matriz de Impactos" %}</h1>
     <div class="row">
@@ -38,14 +37,14 @@
     {% for impacto in impactos %}
       <tr>
         <td class="nowrap"><a href="{% url 'matriz:detalle' request.client.slug impacto.numero %}">{{ impacto.codigo }}</a></td>
-        <td><a href="{% url 'matriz:detalle' request.client.slug impacto.numero %}">{{ impacto.titulo }}</a>
+        <td class="col-main"><a href="{% url 'matriz:detalle' request.client.slug impacto.numero %}">{{ impacto.titulo }}</a>
           {% if impacto.n_bloqueos %}<span class="flag warn small">{% translate "Bloqueado" %}</span>{% ayuda "bloqueado" %}{% endif %}
           {% if impacto.alerta_severidad %}<span class="badge alert" title="{% translate 'Severidad extrema' %}">!</span>{% endif %}
           {% if not impacto.tiene_criterio_cierre %}<br><span class="muted small">{% translate "sin criterio de cierre" %}</span>{% endif %}</td>
         <td>{{ impacto.grupo|default:"" }}{% if not impacto.grupo and impacto.grupo_sugerido %}<span class="muted">{{ impacto.grupo_sugerido }} ({% translate "sugerido" %})</span>{% endif %}</td>
         <td class="nowrap">{% include "matriz/_badges.html" %}</td>
         <td>{{ impacto.get_riesgo_nivel_display|default:"" }}</td>
-        <td><span class="tag">{{ impacto.get_estado_display }}</span></td>
+        <td><span class="state" data-estado="{{ impacto.estado }}">{{ impacto.get_estado_display }}</span></td>
         <td>{{ impacto.responsable.display_name|default:"" }}</td>
         <td class="nowrap">{{ impacto.fecha_compromiso|date:"SHORT_DATE_FORMAT"|default:"" }}</td>
       </tr>

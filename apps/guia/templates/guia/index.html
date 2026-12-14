@@ -2,7 +2,6 @@
 {% load i18n guia %}
 {% block title %}{% translate "Guía de campo" %} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'client_home' request.client.slug %}">← {{ request.client.name }}</a></p>
   <h1>{% translate "Guía de campo" %}</h1>
   <p><a class="btn" href="{% url 'asistente:index' request.client.slug %}">{% translate "Pregúntale a la guía" %}</a></p>
 

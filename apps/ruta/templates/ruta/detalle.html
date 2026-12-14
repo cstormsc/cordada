@@ -2,12 +2,12 @@
 {% load i18n ruta_tags guia %}
 {% block title %}{{ actividad.codigo }} · {{ request.client.name }}{% endblock %}
 {% block content %}
-  <p><a href="{% url 'ruta:index' request.client.slug %}">← {% translate "Ruta" %}</a></p>
+  <p class="backlink"><a href="{% url 'ruta:index' request.client.slug %}">← {% translate "Ruta" %}</a></p>
   <div class="row">
     <h1><span class="muted">{{ actividad.codigo }}</span> {{ actividad.titulo }}</h1>
     {% if can_edit %}<a class="btn" href="{% url 'ruta:editar' request.client.slug actividad.numero %}">{% translate "Editar" %}</a>{% endif %}
   </div>
-  <p><span class="tag">{{ actividad.get_estado_display }}</span> {% cumplimiento cumplimiento %}</p>
+  <p class="object-meta"><span class="state" data-estado="{{ actividad.estado }}">{{ actividad.get_estado_display }}</span> {% cumplimiento cumplimiento %}</p>
   {% if not actividad.impactos.exists %}<p class="msg msg-warning">{% translate "Actividad huérfana: no responde a ningún impacto de la matriz." %}</p>{% endif %}
 
   <div class="grid-2">
