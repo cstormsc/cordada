@@ -70,6 +70,11 @@ def test_demo_builds_every_module_and_rebuilds(client, make_user):
         '{"main": ["tickets"], "side": ["alertas"]}',
         content_type="application/json",
     )
+    # Questions asked to the guide's assistant don't stop it either.
+    from apps.asistente.models import Consulta
+
+    with tenant_context(Client.objects.get(slug=demo.SLUG)):
+        Consulta.objects.create(usuario=admin, pregunta="¿Qué es un impacto?")
     call_command("seed_demo", email=admin.email, reset=True)  # rebuild from scratch
     assert Client.objects.filter(slug=demo.SLUG).count() == 1
     with tenant_context(Client.objects.get(slug=demo.SLUG)):
