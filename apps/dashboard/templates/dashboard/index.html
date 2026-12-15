@@ -19,7 +19,7 @@
 
   <form method="get" class="filters">
     {% for field in filtro %}<label>{{ field.label }}{{ field }}</label>{% endfor %}
-    <button class="btn">{% translate "Ver" %}</button>
+    <button class="btn">{% translate "Filtrar" %}</button>
     {% if querystring %}<a href="{% url 'dashboard:index' request.client.slug %}">{% translate "Limpiar" %}</a>{% endif %}
   </form>
 

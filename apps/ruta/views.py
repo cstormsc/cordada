@@ -116,8 +116,8 @@ def mover(request, client_slug, numero):
 
     def error(*msgs):
         return JsonResponse(
-            {"ok": False, "codigo": actividad.codigo, "errors": [str(m) for m in msgs]},
-            status=400,
+            # A refused move is an answer, not a failed request: 200 keeps the console clean.
+            {"ok": False, "codigo": actividad.codigo, "errors": [str(m) for m in msgs]}
         )
 
     hacia = request.POST.get("hacia")

@@ -319,7 +319,7 @@ class TestMover:
         actividad = make_actividad()
         client.force_login(equipo)
         response = client.post(self.url(actividad), {"hacia": "completado"})
-        assert response.status_code == 400
+        assert response.status_code == 200
         assert response.json()["errors"] == ["Indica cuándo se hizo."]
         future = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
         response = client.post(self.url(actividad), {"hacia": "completado", "fecha_real": future})
@@ -333,7 +333,7 @@ class TestMover:
     def test_rejects_unknown_state(self, client, equipo, make_actividad):
         actividad = make_actividad()
         client.force_login(equipo)
-        assert client.post(self.url(actividad), {"hacia": "inventado"}).status_code == 400
+        assert client.post(self.url(actividad), {"hacia": "inventado"}).json()["ok"] is False
 
     def test_read_only_roles_cannot_move(self, client, as_role, make_actividad, acme):
         actividad = make_actividad()

@@ -263,6 +263,10 @@ class TestConversacion:
         ask(client, "¿Y qué es la bitácora?")
         assert "Glosario: Bitácora" in ollama.calls[1]["body"]["messages"][-1]["content"]
 
+    def test_only_administration_sees_the_model_name(self, client, login_as):
+        login_as()  # capitán
+        assert "modelo local" not in client.get(url("index")).content.decode()
+
     def test_a_question_naming_its_own_term_is_not_a_follow_up(self, client, login_as, ollama):
         # as reported: after a bitácora question, "¿Qué es un impacto?" was answered
         # about the bitácora again

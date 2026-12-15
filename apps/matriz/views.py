@@ -507,8 +507,8 @@ def mover(request, client_slug, numero):
         )
     except workflow.TransitionError as e:
         return JsonResponse(
-            {"ok": False, "codigo": impacto.codigo, "errors": [str(m) for m in e.messages]},
-            status=400,
+            # A refused move is an answer, not a failed request: 200 keeps the console clean.
+            {"ok": False, "codigo": impacto.codigo, "errors": [str(m) for m in e.messages]}
         )
     return JsonResponse(
         {

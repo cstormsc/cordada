@@ -6,8 +6,8 @@
           hx-post="{% url 'asistente:valorar' request.client.slug consulta.pk %}"
           hx-target="#valoracion-{{ consulta.pk }}" hx-swap="outerHTML">
       {% csrf_token %}
-      <button type="submit" name="util" value="1" class="btn">{% translate "Sí" %}</button>
-      <button type="submit" name="util" value="0" class="btn">{% translate "No" %}</button>
+      <button type="submit" name="util" value="1" class="btn secondary small">{% translate "Sí" %}</button>
+      <button type="submit" name="util" value="0" class="btn secondary small">{% translate "No" %}</button>
     </form>
   {% else %}
     <span class="muted small">{% translate "Gracias por tu respuesta." %}</span>

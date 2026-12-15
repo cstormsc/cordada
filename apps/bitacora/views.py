@@ -143,7 +143,8 @@ def mover(request, client_slug, numero):
         )
     except workflow.TicketError as e:
         return JsonResponse(
-            {"ok": False, "codigo": ticket.codigo, "errors": e.messages}, status=400
+            # A refused move is an answer, not a failed request: 200 keeps the console clean.
+            {"ok": False, "codigo": ticket.codigo, "errors": e.messages}
         )
     return JsonResponse(
         {

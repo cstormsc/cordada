@@ -260,7 +260,7 @@ class TestTablero:
         login_as(Role.EQUIPO_CAMBIO)
         url = f"{BASE}{ticket.numero}/mover/"
         response = client.post(url, {"hacia": "cerrado"})
-        assert response.status_code == 400 and not response.json()["ok"]
+        assert response.status_code == 200 and not response.json()["ok"]
         data = client.post(url, {"hacia": "en_clasificacion"}).json()
         assert data == {"ok": True, "message": "TCK-001: En clasificación."}
         with tenant_context(acme):

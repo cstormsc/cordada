@@ -21,12 +21,31 @@
     p.className = "msg msg-" + kind;
     p.setAttribute("role", kind === "error" ? "alert" : "status");
     p.textContent = text;
+    if (kind === "error") {
+      // An error stays until closed: it lists what is missing, which takes a while to read.
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "msg-close";
+      close.setAttribute("aria-label", "Cerrar");
+      close.textContent = "×";
+      close.addEventListener("click", () => p.remove());
+      p.appendChild(close);
+    } else {
+      setTimeout(() => p.remove(), 4500);
+    }
     box.appendChild(p);
-    setTimeout(() => p.remove(), kind === "error" ? 9000 : 4500);
   }
 
   function refresh(board) {
-    htmx.ajax("GET", board.dataset.refreshUrl, { target: "#board", swap: "outerHTML" });
+    // Keep the horizontal position: the columns on the right are where things get closed.
+    const left = board.scrollLeft;
+    const done = htmx.ajax("GET", board.dataset.refreshUrl, { target: "#board", swap: "outerHTML" });
+    const restore = () => {
+      const fresh = document.getElementById("board");
+      if (fresh) fresh.scrollLeft = left;
+    };
+    if (done && done.then) done.then(restore);
+    else setTimeout(restore, 300);
   }
 
   function move(board, numero, hacia, extra) {

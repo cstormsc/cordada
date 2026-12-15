@@ -9,7 +9,7 @@
         {% for a in actividades %}
           <article class="kcard" data-numero="{{ a.numero }}"{% if can_edit %} data-allowed="{{ a.allowed }}" data-needs-date="{{ a.needs_date }}"{% endif %}>
             <div class="kcard-top">
-              <a href="{% url 'ruta:detalle' request.client.slug a.numero %}" class="muted small">{{ a.codigo }}</a>
+              <span class="muted small">{{ a.codigo }}</span>
               <span class="flag">{{ a.frente }}</span>
             </div>
             <a href="{% url 'ruta:detalle' request.client.slug a.numero %}" class="kcard-title">{{ a.titulo }}</a>

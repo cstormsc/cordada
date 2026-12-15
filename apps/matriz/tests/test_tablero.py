@@ -121,13 +121,13 @@ class TestMove:
         impacto = make_impacto()
         client.force_login(equipo)
         response = client.post(self.url(impacto), {"hacia": "evaluado"})
-        assert response.status_code == 400
+        assert response.status_code == 200
         assert "Faltan campos" in response.json()["errors"][0]
 
     def test_reason_is_required_and_recorded(self, client, equipo, make_impacto, acme):
         impacto = make_impacto()
         client.force_login(equipo)
-        assert client.post(self.url(impacto), {"hacia": "descartado"}).status_code == 400
+        assert client.post(self.url(impacto), {"hacia": "descartado"}).json()["ok"] is False
         client.post(self.url(impacto), {"hacia": "descartado", "motivo": "Duplicado de IMP-002"})
         impacto.refresh_from_db()
         assert impacto.estado == Estado.DESCARTADO
@@ -139,7 +139,7 @@ class TestMove:
     def test_disallowed_move(self, client, equipo, make_impacto):
         impacto = make_impacto()
         client.force_login(equipo)
-        assert client.post(self.url(impacto), {"hacia": "cerrado"}).status_code == 400
+        assert client.post(self.url(impacto), {"hacia": "cerrado"}).json()["ok"] is False
 
     def test_requires_post(self, client, equipo, make_impacto):
         impacto = make_impacto()

@@ -9,7 +9,7 @@
         {% for t in tickets %}
           <article class="kcard" data-numero="{{ t.numero }}"{% if t.urgencia == "grave" %} data-prio="1"{% endif %}{% if can_move %} data-allowed="{{ t.allowed }}" data-needs-reason="{{ t.needs_reason }}"{% endif %}>
             <div class="kcard-top">
-              <a href="{% url 'bitacora:detalle' request.client.slug t.numero %}" class="muted small">{{ t.codigo }}</a>
+              <span class="muted small">{{ t.codigo }}</span>
               {% if t.urgencia == "grave" %}<span class="badge p1">{% translate "Grave" %}</span>{% endif %}
             </div>
             <a href="{% url 'bitacora:detalle' request.client.slug t.numero %}" class="kcard-title">{{ t.titulo }}</a>

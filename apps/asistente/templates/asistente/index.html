@@ -30,7 +30,7 @@
         <button type="submit" class="btn">{% translate "Enviar" %}</button>
       </form>
       <div class="row small muted">
-        <span>{% blocktranslate %}{{ usadas }} de {{ limite }} preguntas hoy · modelo local {{ modelo }}{% endblocktranslate %}</span>
+        <span>{% blocktranslate %}{{ usadas }} de {{ limite }} preguntas hoy{% endblocktranslate %}{% if puede_ver_historial %} · {% blocktranslate %}modelo local {{ modelo }}{% endblocktranslate %}{% endif %}</span>
         <form method="post" action="{% url 'asistente:nueva' request.client.slug %}">{% csrf_token %}
           <button type="submit" class="link">{% translate "Nueva conversación" %}</button>
         </form>

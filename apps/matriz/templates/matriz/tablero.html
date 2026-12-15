@@ -23,8 +23,15 @@
     {% if querystring %}<a href="{% url 'matriz:tablero' request.client.slug %}">{% translate "Limpiar" %}</a>{% endif %}
   </form>
   <div class="board-hint">
-    {% if can_edit %}<p>{% translate "Arrastra una tarjeta para cambiar su estado. Solo se iluminan las columnas permitidas." %}</p>{% endif %}
-    <p class="leyenda">{% translate "Marcas en las tarjetas" %}: {% translate "Bloqueado" %} {% ayuda "bloqueado" %} · {% translate "Extrema" %} {% ayuda "severidad_extrema" %} · {% translate "P1 sin criterio" %} {% ayuda "p1_sin_criterio" %} · {% translate "Descubierto" %} {% ayuda "descubierto" %}</p>
+    {% if can_edit %}<p class="drag-hint">{% translate "Arrastra una tarjeta para cambiar su estado. Solo se iluminan las columnas permitidas." %}</p>{% endif %}
+    <p class="leyenda">{% translate "Marcas en las tarjetas" %}:
+      <span class="flag warn">{% translate "Bloqueado" %}</span> {% ayuda "bloqueado" %}
+      <span class="flag alert">{% translate "Extrema" %}</span> {% ayuda "severidad_extrema" %}
+      <span class="flag alert">{% translate "P1 sin criterio" %}</span> {% ayuda "p1_sin_criterio" %}
+      <span class="flag warn">{% translate "Sin criterio" %}</span> {% ayuda "criterio_cierre" %}
+      <span class="flag warn">{% translate "Descubierto" %}</span> {% ayuda "descubierto" %}
+      <span class="flag">{% translate "N act." %}</span> {% translate "actividades de la Ruta vinculadas" %}
+    </p>
   </div>
 
   <div id="board-msg" class="board-msg" aria-live="polite"></div>
