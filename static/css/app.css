@@ -892,3 +892,16 @@ details.guia-item[open] > summary { border-bottom: 1px solid var(--line); border
   .guia-pregunta-texto { padding: 1rem 1.1rem; }
   .guia-pregunta-texto p:not(.guia-pregunta-eyebrow) { display: none; }
 }
+
+/* Inicio only: a mountain at dusk behind the page; panels and cards are translucent over it.
+   One cached image, no backdrop blur, so scrolling stays cheap. */
+.shell:has(> main.inicio) {
+  background:
+    linear-gradient(rgb(244 246 248 / 0.15), rgb(244 246 248 / 0.35)),
+    url("../img/inicio-montana.webp") center 35% / cover no-repeat,
+    #f2a48a;
+}
+main.inicio .panel, main.inicio .card { background: rgb(255 255 255 / 0.86); border-color: rgb(255 255 255 / 0.6); }
+main.inicio .card:hover { background: rgb(255 255 255 / 0.94); }
+main.inicio .section-title { color: var(--fg); }
+main.inicio .page-head .muted { color: #3d4650; }
