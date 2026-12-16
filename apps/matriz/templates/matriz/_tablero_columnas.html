@@ -3,12 +3,17 @@
      {% if can_edit %}data-editable="1" data-move-url="{% url 'matriz:mover' request.client.slug 0 %}"{% endif %}
      data-refresh-url="{% url 'matriz:tablero' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}">
   {% for estado, impactos in columns %}
-    <section class="kcol{% if estado == 'cerrado' or estado == 'descartado' %} collapsible collapsed{% endif %}" data-estado="{{ estado }}"
-             {% if estado == 'cerrado' or estado == 'descartado' %}x-data="{ open: sessionStorage.getItem('kcol-impacto-{{ estado }}') === '1' }" :class="{ collapsed: !open }"{% endif %}>
+    {% if estado == 'cerrado' or estado == 'descartado' or estado == 'reabierto' %}
+    {# Finished columns start folded and a click is remembered for the session; Reabierto folds only while empty. #}
+    <section class="kcol collapsible{% if estado != 'reabierto' or not impactos %} collapsed{% endif %}" data-estado="{{ estado }}"
+             x-data="{ open: {% if estado == 'reabierto' %}{{ impactos|yesno:'true,false' }}{% else %}sessionStorage.getItem('kcol-impacto-{{ estado }}') === '1'{% endif %} }" :class="{ collapsed: !open }">
+    {% else %}
+    <section class="kcol" data-estado="{{ estado }}">
+    {% endif %}
       <header class="kcol-head">
         <span>{{ estado.label }} {% ayuda "impacto_"|add:estado %}</span>
         <span class="kcount">{{ impactos|length }}</span>
-        {% if estado == 'cerrado' or estado == 'descartado' %}{% include "includes/kcol_toggle.html" with flujo="impacto" label=estado.label %}{% endif %}
+        {% if estado == 'cerrado' or estado == 'descartado' or estado == 'reabierto' %}{% include "includes/kcol_toggle.html" with flujo="impacto" label=estado.label %}{% endif %}
       </header>
       <div class="kcol-cards" data-estado="{{ estado }}">
         {% for i in impactos %}
