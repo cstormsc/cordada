@@ -365,8 +365,11 @@ fieldset.panel li label { display: flex; gap: 0.5rem; align-items: flex-start; p
 /* Overall progress: the dashboard's one hero figure, with a meter per front. */
 .avance-head { display: flex; align-items: center; gap: 0.5rem; }
 .avance-head h2 { margin: 0; }
-.avance-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem 2.5rem; align-items: center; margin: 0.75rem 0 0.5rem; }
-.dash-side .avance-body { grid-template-columns: minmax(0, 1fr); }
+/* The meters wrap under the big figure when the panel is narrow (a 1024px screen). */
+.avance-body { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; align-items: center; margin: 0.75rem 0 0.5rem; }
+.avance-hero { flex: 0 0 auto; }
+.avance-body > .meters { flex: 1 1 20rem; min-width: 0; }
+.dash-side .avance-body { flex-direction: column; align-items: stretch; }
 .avance-hero p { margin: 0.35rem 0 0; }
 .hero-value { display: block; font-size: 3.5rem; font-weight: 700; line-height: 1; color: #0b0b0b; margin-bottom: 0.4rem; }
 .meters { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
@@ -378,7 +381,6 @@ fieldset.panel li label { display: flex; gap: 0.5rem; align-items: flex-start; p
 .meters li:hover .meter-fill { background: var(--accent); }
 .meter-value { text-align: right; font-weight: 600; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
 @media (max-width: 40rem) {
-  .avance-body { grid-template-columns: minmax(0, 1fr); }
   .meters li { grid-template-columns: 7rem minmax(0, 1fr) 3rem; }
 }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0.75rem; }
