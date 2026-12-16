@@ -250,10 +250,17 @@ class TestTablero:
         make_ticket(titulo="Recién llegado")
         login_as(Role.EQUIPO_CAMBIO)
         body = client.get(f"{BASE}tablero/").content.decode()
-        columns = re.findall(r'<section class="kcol" data-estado="(\w+)">', body)
+        columns = re.findall(r'<section class="kcol[^"]*" data-estado="(\w+)"', body)
         assert columns == [e.value for e in E]
         assert "Recién llegado" in body
         assert 'data-allowed="en_clasificacion"' in body  # a guarded step is left out
+
+    def test_finished_columns_start_folded(self, client, login_as):
+        login_as(Role.EQUIPO_CAMBIO)
+        body = client.get(f"{BASE}tablero/").content.decode()
+        folded = re.findall(r'kcol collapsible collapsed" data-estado="(\w+)"', body)
+        assert folded == ["resuelto", "cerrado"]
+        assert "kcol-ticket-" in body and 'class="link small kcol-toggle"' in body
 
     def test_move_follows_the_workflow(self, client, login_as, make_ticket, acme):
         ticket = make_ticket()

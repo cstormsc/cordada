@@ -246,10 +246,17 @@ table.report td:first-child, table.report th:first-child { text-align: left; }
 .segmented a[aria-current="page"] { background: var(--surface); color: var(--fg); box-shadow: var(--shadow-sm); }
 .page-actions { display: flex; align-items: center; gap: 0.5rem 0.9rem; flex-wrap: wrap; }
 .page-actions > a:not(.btn) { font-size: 0.9rem; }
-.kboard { display: flex; gap: 0.85rem; overflow-x: auto; padding: 0.15rem 0.15rem 1rem; align-items: flex-start; scroll-snap-type: x proximity; }
-.kcol { flex: 1 0 15rem; max-width: 22rem; background: #eaeef2; border-radius: 12px; padding: 0.55rem; border: 1px dashed transparent; scroll-snap-align: start; transition: background 0.12s, border-color 0.12s, opacity 0.12s; }
-.kcol.collapsible.collapsed { flex: 0 0 11.5rem; }
-.kcol.collapsed .kcard, .kcol.collapsed .kcol-head .ayuda { display: none; }
+.kboard { display: flex; gap: 0.65rem; overflow-x: auto; padding: 0.15rem 0.15rem 1rem; align-items: flex-start; scroll-snap-type: x proximity; }
+.kcol { position: relative; flex: 1 1 11rem; min-width: 11rem; max-width: 22rem; background: #eaeef2; border-radius: 12px; padding: 0.55rem; border: 1px dashed transparent; scroll-snap-align: start; transition: background 0.12s, border-color 0.12s, opacity 0.12s; }
+/* End-of-life columns fold into a strip: name and count read vertically, the strip is still a drop target. */
+.kcol.collapsed { flex: 0 0 2.75rem; min-width: 0; padding: 0.5rem 0.2rem; cursor: pointer; }
+.kcol.collapsed:hover { filter: brightness(0.96); }
+.kcol.collapsed .kcard, .kcol.collapsed .kcol-empty, .kcol.collapsed .kcol-head .ayuda { display: none; }
+.kcol.collapsed .kcol-head { writing-mode: vertical-rl; padding: 0.2rem 0; gap: 0.5rem; white-space: nowrap; }
+.kcol.collapsed .kcount { writing-mode: horizontal-tb; }
+.kcol.collapsed .kcol-toggle { position: absolute; inset: 0; margin: 0; font-size: 0; color: transparent; background: none; border-radius: inherit; z-index: 1; }
+.kcol.collapsed .kcol-cards { min-height: 9rem; }
+.kboard.dragging .kcol.collapsed .kcol-toggle { pointer-events: none; }
 .kcol-head { display: flex; align-items: center; gap: 0.45rem; font-weight: 650; font-size: 0.88rem; padding: 0.2rem 0.35rem 0.6rem; }
 .kcount { font-size: 0.75rem; background: rgb(255 255 255 / 0.8); border-radius: 99px; padding: 0 0.45rem; color: var(--muted); font-weight: 600; }
 .kcol-head .link { margin-left: auto; }
@@ -267,8 +274,8 @@ table.report td:first-child, table.report th:first-child { text-align: left; }
 .kboard[data-editable] .kcard[data-allowed]:not([data-allowed=""]):active { cursor: grabbing; }
 .kcard.sortable-ghost { opacity: 0.35; border-style: dashed; box-shadow: none; }
 .kcard.sortable-chosen { box-shadow: var(--shadow-lg); }
-.kcard-top { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; }
-.kcard-top > .muted { text-decoration: none; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.kcard-top { display: flex; justify-content: space-between; align-items: center; gap: 0.25rem 0.4rem; flex-wrap: wrap; }
+.kcard-top > .muted { text-decoration: none; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kcard-title { color: var(--fg); text-decoration: none; font-weight: 550; line-height: 1.35; font-size: 0.92rem; }
 .kcard-title::after { content: ""; position: absolute; inset: 0; }  /* the whole card opens the object */
 .kcard a:not(.kcard-title), .kcard button { position: relative; z-index: 1; }
@@ -795,6 +802,31 @@ td.col-main > a:hover { color: var(--accent); text-decoration: underline; }
 .state[data-flujo]::before { content: var(--step-mark, none); font-weight: 700; }
 .state[data-estado="descartado"] { box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--muted); }
 .kboard .kcol[data-estado="descartado"] { border: 1px dashed var(--line-strong); }
+
+/* Board columns alternate gray, blue and tan, then the same three a step darker, so
+   neighbouring columns never share a hue. Chips in lists keep the meaning colours above. */
+:root {
+  --alt-1: #e7eaee; --alt-2: #d3e4f5; --alt-3: #f0e0c8;
+  --alt-4: #c6ced7; --alt-5: #aac8e6; --alt-6: #e0bf94;
+}
+[data-flujo="impacto"] .kboard .kcol[data-estado="propuesto"], .kboard[data-flujo="impacto"] .kcol[data-estado="propuesto"] { --colbg: var(--alt-1); }
+[data-flujo="impacto"] .kboard .kcol[data-estado="evaluado"], .kboard[data-flujo="impacto"] .kcol[data-estado="evaluado"] { --colbg: var(--alt-2); }
+[data-flujo="impacto"] .kboard .kcol[data-estado="en_atencion"], .kboard[data-flujo="impacto"] .kcol[data-estado="en_atencion"] { --colbg: var(--alt-3); }
+[data-flujo="impacto"] .kboard .kcol[data-estado="atendido"], .kboard[data-flujo="impacto"] .kcol[data-estado="atendido"] { --colbg: var(--alt-4); }
+[data-flujo="impacto"] .kboard .kcol[data-estado="cerrado"], .kboard[data-flujo="impacto"] .kcol[data-estado="cerrado"] { --colbg: var(--alt-5); }
+[data-flujo="impacto"] .kboard .kcol[data-estado="reabierto"], .kboard[data-flujo="impacto"] .kcol[data-estado="reabierto"] { --colbg: var(--alt-6); }
+[data-flujo="actividad"] .kboard .kcol[data-estado="no_iniciado"], .kboard[data-flujo="actividad"] .kcol[data-estado="no_iniciado"] { --colbg: var(--alt-1); }
+[data-flujo="actividad"] .kboard .kcol[data-estado="en_curso"], .kboard[data-flujo="actividad"] .kcol[data-estado="en_curso"] { --colbg: var(--alt-2); }
+[data-flujo="actividad"] .kboard .kcol[data-estado="completado"], .kboard[data-flujo="actividad"] .kcol[data-estado="completado"] { --colbg: var(--alt-3); }
+[data-flujo="actividad"] .kboard .kcol[data-estado="verificado"], .kboard[data-flujo="actividad"] .kcol[data-estado="verificado"] { --colbg: var(--alt-4); }
+[data-flujo="ticket"] .kboard .kcol[data-estado="nuevo"], .kboard[data-flujo="ticket"] .kcol[data-estado="nuevo"] { --colbg: var(--alt-1); }
+[data-flujo="ticket"] .kboard .kcol[data-estado="en_clasificacion"], .kboard[data-flujo="ticket"] .kcol[data-estado="en_clasificacion"] { --colbg: var(--alt-2); }
+[data-flujo="ticket"] .kboard .kcol[data-estado="validado"], .kboard[data-flujo="ticket"] .kcol[data-estado="validado"] { --colbg: var(--alt-3); }
+[data-flujo="ticket"] .kboard .kcol[data-estado="derivado_ti"], .kboard[data-flujo="ticket"] .kcol[data-estado="derivado_ti"] { --colbg: var(--alt-4); }
+[data-flujo="ticket"] .kboard .kcol[data-estado="resuelto"], .kboard[data-flujo="ticket"] .kcol[data-estado="resuelto"] { --colbg: var(--alt-5); }
+[data-flujo="ticket"] .kboard .kcol[data-estado="cerrado"], .kboard[data-flujo="ticket"] .kcol[data-estado="cerrado"] { --colbg: var(--alt-6); }
+.kboard .kcol { background: var(--colbg, var(--step, #eaeef2)); }
+.kboard.dragging .kcol.drop-ok { background: var(--colbg, var(--step, #eaeef2)); }
 .kcol-head { color: #1b2631; }
 .kcount { background: rgb(255 255 255 / 0.85); color: #3d4853; }
 .kcol-empty { border-color: rgb(56 73 89 / 0.3); color: #3d4853; }

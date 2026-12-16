@@ -3,12 +3,12 @@
      {% if can_edit %}data-editable="1" data-move-url="{% url 'matriz:mover' request.client.slug 0 %}"{% endif %}
      data-refresh-url="{% url 'matriz:tablero' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}">
   {% for estado, impactos in columns %}
-    <section class="kcol{% if estado == 'descartado' %} collapsible{% endif %}" data-estado="{{ estado }}"
-             {% if estado == 'descartado' %}x-data="{ open: sessionStorage.getItem('descartado-abierto') === '1' }" :class="{ collapsed: !open }"{% endif %}>
+    <section class="kcol{% if estado == 'cerrado' or estado == 'descartado' %} collapsible collapsed{% endif %}" data-estado="{{ estado }}"
+             {% if estado == 'cerrado' or estado == 'descartado' %}x-data="{ open: sessionStorage.getItem('kcol-impacto-{{ estado }}') === '1' }" :class="{ collapsed: !open }"{% endif %}>
       <header class="kcol-head">
         <span>{{ estado.label }} {% ayuda "impacto_"|add:estado %}</span>
         <span class="kcount">{{ impactos|length }}</span>
-        {% if estado == 'descartado' %}<button type="button" class="link small" @click="open = !open; sessionStorage.setItem('descartado-abierto', open ? '1' : '0')" x-text="open ? '{% translate "Ocultar" %}' : '{% translate "Mostrar" %}'"></button>{% endif %}
+        {% if estado == 'cerrado' or estado == 'descartado' %}{% include "includes/kcol_toggle.html" with flujo="impacto" label=estado.label %}{% endif %}
       </header>
       <div class="kcol-cards" data-estado="{{ estado }}">
         {% for i in impactos %}

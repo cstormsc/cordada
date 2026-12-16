@@ -30,6 +30,17 @@ def test_cards_land_in_their_state_column(client, equipo, make_impacto):
     assert 'class="container wide"' in body  # all columns fit on a laptop screen
 
 
+def test_finished_columns_start_folded_and_stay_drop_targets(client, equipo, make_impacto):
+    make_impacto(complete=True, titulo="Ya cerrado", estado=Estado.CERRADO)
+    client.force_login(equipo)
+    body = client.get(URL).content.decode()
+    folded = re.findall(r'<section class="kcol collapsible collapsed" data-estado="(\w+)"', body)
+    assert folded == ["cerrado", "descartado"]  # Reabierto is live work: it stays open
+    cerrado = column(body, "cerrado")
+    assert "Ya cerrado" in cerrado and 'class="kcol-cards" data-estado="cerrado"' in cerrado
+    assert "kcol-impacto-" in cerrado
+
+
 def test_editor_cards_carry_allowed_moves(client, equipo, make_impacto):
     make_impacto(estado=Estado.ATENDIDO)
     client.force_login(equipo)
