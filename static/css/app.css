@@ -469,9 +469,8 @@ section[id], article[id] { scroll-margin-top: 1rem; }
 
 /* Sign-in */
 .login { display: grid; grid-template-columns: 1fr 1fr; min-height: 340px; max-width: 52rem; margin: 0 auto; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
-.login-art { position: relative; background: linear-gradient(180deg, #bdddfc 0%, #88bdf2 45%, #6a89a7 100%); }
-.login-art svg { position: absolute; inset: auto 0 0 0; width: 100%; height: 75%; }
-.login-art p { position: absolute; top: 1.5rem; left: 1.5rem; margin: 0; color: #2c3a48; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+.login-art { position: relative; background: linear-gradient(180deg, rgb(20 24 30 / 0) 45%, rgb(20 24 30 / 0.7) 100%), url("../img/login-cuerda.webp") 58% 60% / cover no-repeat, #3a3029; }
+.login-art p { position: absolute; bottom: 1.5rem; left: 1.5rem; margin: 0; color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / 0.5); font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
 .login-art p small { display: block; font-size: 0.9rem; font-weight: 400; font-style: italic; }
 .login form { padding: 2rem; display: flex; flex-direction: column; justify-content: center; }
 .login form .btn { align-self: flex-start; }
