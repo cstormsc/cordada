@@ -3,8 +3,13 @@
      {% if can_move %}data-editable="1" data-move-url="{% url 'bitacora:mover' request.client.slug 0 %}"{% endif %}
      data-refresh-url="{% url 'bitacora:tablero' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}">
   {% for estado, tickets in columns %}
-    <section class="kcol" data-estado="{{ estado }}">
-      <header class="kcol-head"><span>{{ estado.label }}</span><span class="kcount">{{ tickets|length }}</span></header>
+    <section class="kcol{% if estado == 'resuelto' or estado == 'cerrado' %} collapsible collapsed{% endif %}" data-estado="{{ estado }}"
+             {% if estado == 'resuelto' or estado == 'cerrado' %}x-data="{ open: sessionStorage.getItem('kcol-ticket-{{ estado }}') === '1' }" :class="{ collapsed: !open }"{% endif %}>
+      <header class="kcol-head">
+        <span>{{ estado.label }}</span>
+        <span class="kcount">{{ tickets|length }}</span>
+        {% if estado == 'resuelto' or estado == 'cerrado' %}{% include "includes/kcol_toggle.html" with flujo="ticket" label=estado.label %}{% endif %}
+      </header>
       <div class="kcol-cards" data-estado="{{ estado }}">
         {% for t in tickets %}
           <article class="kcard" data-numero="{{ t.numero }}"{% if t.urgencia == "grave" %} data-prio="1"{% endif %}{% if can_move %} data-allowed="{{ t.allowed }}" data-needs-reason="{{ t.needs_reason }}"{% endif %}>

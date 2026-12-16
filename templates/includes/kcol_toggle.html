@@ -1,0 +1,5 @@
+{% load i18n %}{# Folds a board column into a narrow strip; the strip stays a drop target. Needs x-data "open" on the column. #}
+<button type="button" class="link small kcol-toggle" :aria-expanded="open.toString()" aria-expanded="false"
+        :aria-label="(open ? '{% translate "Ocultar" %}' : '{% translate "Mostrar" %}') + ' {{ label|escapejs }}'"
+        @click="open = !open; sessionStorage.setItem('kcol-{{ flujo }}-' + $el.closest('.kcol').dataset.estado, open ? '1' : '0')"
+        x-text="open ? '{% translate "Ocultar" %}' : '{% translate "Mostrar" %}'">{% translate "Mostrar" %}</button>
