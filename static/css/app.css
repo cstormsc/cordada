@@ -894,10 +894,17 @@ details.guia-item[open] > summary { border-bottom: 1px solid var(--line); border
 }
 
 /* Inicio and the login page: a mountain at dusk behind the page; panels and cards are translucent
-   over it. One cached image, no backdrop blur, so scrolling stays cheap. */
-.shell:has(> main.inicio), .shell:has(> main.con-montana) {
+   over it. The login page shows it at full strength. One cached image, no backdrop blur, so scrolling stays cheap. */
+.shell:has(> main.con-montana) {
   background:
     linear-gradient(rgb(244 246 248 / 0.15), rgb(244 246 248 / 0.35)),
+    url("../img/inicio-montana.webp") center 35% / cover no-repeat,
+    #f2a48a;
+}
+/* On Inicio the photo shows at half strength: the page colour at 50% over it. */
+.shell:has(> main.inicio) {
+  background:
+    linear-gradient(rgb(244 246 248 / 0.5), rgb(244 246 248 / 0.5)),
     url("../img/inicio-montana.webp") center 35% / cover no-repeat,
     #f2a48a;
 }
