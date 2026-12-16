@@ -75,8 +75,8 @@
         {% for s in steps %}
           <form method="post" action="{% url 'bitacora:cambiar_estado' request.client.slug ticket.numero %}" class="transition">
             {% csrf_token %}<input type="hidden" name="hacia" value="{{ s.target }}">
-            {% if s.needs_reason %}<input type="text" name="motivo" placeholder="{% translate 'Motivo' %}" aria-label="{% translate 'Motivo' %}" required>{% endif %}
-            <button class="btn{% if not forloop.first %} secondary{% endif %}">{{ s.label }}</button>
+            {% if s.needs_reason %}{% include "includes/transicion_motivo.html" with label=s.label %}
+            {% else %}<button class="btn{% if not forloop.first %} secondary{% endif %}">{{ s.label }}</button>{% endif %}
           </form>
         {% endfor %}
         {% if can_validate %}

@@ -197,8 +197,8 @@
           <form method="post" action="{% url 'matriz:cambiar_estado' request.client.slug impacto.numero %}" class="transition">
             {% csrf_token %}
             <input type="hidden" name="hacia" value="{{ t.target }}">
-            {% if t.needs_reason %}<input type="text" name="motivo" placeholder="{% translate 'Motivo' %}" aria-label="{% translate 'Motivo' %}" required>{% endif %}
-            <button class="btn{% if t.target == 'descartado' or t.needs_reason %} secondary{% endif %}">{{ t.label }}</button>
+            {% if t.needs_reason %}{% include "includes/transicion_motivo.html" with label=t.label %}
+            {% else %}<button class="btn{% if t.target == 'descartado' %} secondary{% endif %}">{{ t.label }}</button>{% endif %}
           </form>
         {% endfor %}
         </div>

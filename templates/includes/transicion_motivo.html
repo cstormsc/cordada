@@ -1,0 +1,9 @@
+{% load i18n %}{# A state change that needs a reason: the button opens its own labelled field, so the reason can't be mistaken for another button's. #}
+<details class="transition-motivo">
+  <summary class="btn secondary">{{ label }}…</summary>
+  <label>{% blocktranslate %}Motivo para «{{ label }}»{% endblocktranslate %}
+    <textarea name="motivo" rows="2" required></textarea>
+  </label>
+  <p class="muted small">{% translate "Queda en el historial." %}</p>
+  <button class="btn">{% blocktranslate %}Confirmar: {{ label }}{% endblocktranslate %}</button>
+</details>

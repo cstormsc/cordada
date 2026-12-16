@@ -156,3 +156,12 @@ def test_create_button_only_for_who_can_create(client, equipo, member, acme, vie
     assert client.get(URL + "nuevo/").status_code == 403
     client.force_login(equipo)
     assert "Nuevo impacto" in client.get(URL + view).content.decode()
+
+
+def test_detail_reason_field_belongs_to_its_button(client, equipo, make_impacto):
+    # as reported: a bare "Motivo" box sat between two buttons and read as shared
+    impacto = make_impacto()
+    client.force_login(equipo)
+    body = client.get(f"{URL}{impacto.numero}/").content.decode()
+    assert "Motivo para «Descartar»" in body
+    assert 'placeholder="Motivo"' not in body
