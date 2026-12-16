@@ -795,6 +795,31 @@ td.col-main > a:hover { color: var(--accent); text-decoration: underline; }
 .state[data-flujo]::before { content: var(--step-mark, none); font-weight: 700; }
 .state[data-estado="descartado"] { box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--muted); }
 .kboard .kcol[data-estado="descartado"] { border: 1px dashed var(--line-strong); }
+
+/* Board columns alternate gray, blue and tan, then the same three a step darker, so
+   neighbouring columns never share a hue. Chips in lists keep the meaning colours above. */
+:root {
+  --alt-1: #e7eaee; --alt-2: #d3e4f5; --alt-3: #f0e0c8;
+  --alt-4: #c6ced7; --alt-5: #aac8e6; --alt-6: #e0bf94;
+}
+[data-flujo="impacto"] .kboard .kcol[data-estado="propuesto"], .kboard[data-flujo="impacto"] .kcol[data-estado="propuesto"] { --colbg: var(--alt-1); }
+[data-flujo="impacto"] .kboard .kcol[data-estado="evaluado"], .kboard[data-flujo="impacto"] .kcol[data-estado="evaluado"] { --colbg: var(--alt-2); }
+[data-flujo="impacto"] .kboard .kcol[data-estado="en_atencion"], .kboard[data-flujo="impacto"] .kcol[data-estado="en_atencion"] { --colbg: var(--alt-3); }
+[data-flujo="impacto"] .kboard .kcol[data-estado="atendido"], .kboard[data-flujo="impacto"] .kcol[data-estado="atendido"] { --colbg: var(--alt-4); }
+[data-flujo="impacto"] .kboard .kcol[data-estado="cerrado"], .kboard[data-flujo="impacto"] .kcol[data-estado="cerrado"] { --colbg: var(--alt-5); }
+[data-flujo="impacto"] .kboard .kcol[data-estado="reabierto"], .kboard[data-flujo="impacto"] .kcol[data-estado="reabierto"] { --colbg: var(--alt-6); }
+[data-flujo="actividad"] .kboard .kcol[data-estado="no_iniciado"], .kboard[data-flujo="actividad"] .kcol[data-estado="no_iniciado"] { --colbg: var(--alt-1); }
+[data-flujo="actividad"] .kboard .kcol[data-estado="en_curso"], .kboard[data-flujo="actividad"] .kcol[data-estado="en_curso"] { --colbg: var(--alt-2); }
+[data-flujo="actividad"] .kboard .kcol[data-estado="completado"], .kboard[data-flujo="actividad"] .kcol[data-estado="completado"] { --colbg: var(--alt-3); }
+[data-flujo="actividad"] .kboard .kcol[data-estado="verificado"], .kboard[data-flujo="actividad"] .kcol[data-estado="verificado"] { --colbg: var(--alt-4); }
+[data-flujo="ticket"] .kboard .kcol[data-estado="nuevo"], .kboard[data-flujo="ticket"] .kcol[data-estado="nuevo"] { --colbg: var(--alt-1); }
+[data-flujo="ticket"] .kboard .kcol[data-estado="en_clasificacion"], .kboard[data-flujo="ticket"] .kcol[data-estado="en_clasificacion"] { --colbg: var(--alt-2); }
+[data-flujo="ticket"] .kboard .kcol[data-estado="validado"], .kboard[data-flujo="ticket"] .kcol[data-estado="validado"] { --colbg: var(--alt-3); }
+[data-flujo="ticket"] .kboard .kcol[data-estado="derivado_ti"], .kboard[data-flujo="ticket"] .kcol[data-estado="derivado_ti"] { --colbg: var(--alt-4); }
+[data-flujo="ticket"] .kboard .kcol[data-estado="resuelto"], .kboard[data-flujo="ticket"] .kcol[data-estado="resuelto"] { --colbg: var(--alt-5); }
+[data-flujo="ticket"] .kboard .kcol[data-estado="cerrado"], .kboard[data-flujo="ticket"] .kcol[data-estado="cerrado"] { --colbg: var(--alt-6); }
+.kboard .kcol { background: var(--colbg, var(--step, #eaeef2)); }
+.kboard.dragging .kcol.drop-ok { background: var(--colbg, var(--step, #eaeef2)); }
 .kcol-head { color: #1b2631; }
 .kcount { background: rgb(255 255 255 / 0.85); color: #3d4853; }
 .kcol-empty { border-color: rgb(56 73 89 / 0.3); color: #3d4853; }
