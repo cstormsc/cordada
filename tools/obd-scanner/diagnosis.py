@@ -194,8 +194,12 @@ def is_transmission(code, module=""):
 
 
 def code_findings(codes):
-    """codes: list of (code, kind, description[, module])."""
+    """codes: list of (code, kind, description[, module]), or None if not read."""
     out = []
+    if codes is None:
+        return [Finding(INFO, "Trouble codes not read yet",
+                        "The car hasn't answered the trouble-code request, so there may or may "
+                        "not be codes.", ["Press Read codes to try again."])]
     for code, kind, desc, *module in codes:
         module = module[0] if module else ""
         title, tips = CODE_TIPS.get(code, (desc, []))
@@ -479,8 +483,10 @@ def diagnose(codes, history, misfires=None, engine=None):
 def report(codes, history, misfires=None, engine=None):
     lines = ["OBD Scanner report", "=" * 40, ""]
     lines.append("Trouble codes:")
-    lines += [f"  {c} ({k}{', ' + m[0] if m else ''}) {d}" for c, k, d, *m in codes] \
+    lines += [f"  {c} ({k}{', ' + m[0] if m else ''}) {d}" for c, k, d, *m in codes or []] \
         or ["  none"]
+    if codes is None:
+        lines[-1] = "  unknown (not read, or the car didn't answer)"
     lines.append("")
     if history:
         lines.append(f"Live data averages over the last {min(len(history), 60)} readings:")
@@ -546,6 +552,9 @@ def _shake_checklist(codes, history, misfires=None):
     idle = [r for r in warm if r["RPM"] < 1100][-60:]
     cruise = [r for r in warm if 2200 <= r["RPM"] <= 3000][-30:]
     t_idle, t_cruise = _trim(history, idle, 10), _trim(history, cruise, 8)
+    unread = codes is None
+    codes = codes or []
+    no_misfire = "misfire codes not read" if unread else "no misfire codes"
     code_ids = {row[0] for row in codes}
     trans_codes = sorted({row[0] for row in codes
                           if is_transmission(row[0], row[3] if len(row) > 3 else "")})
@@ -569,10 +578,10 @@ def _shake_checklist(codes, history, misfires=None):
                          "smoothing out a weak cylinder"))
     elif misfires is not None:
         out.append(Cause("Misfire or weak cylinder", RULED_OUT,
-                         f"Misfire counts near zero ({total}), no misfire codes"))
+                         f"Misfire counts near zero ({total}), {no_misfire}"))
     elif adv_sd is not None and rpm_sd is not None:
         out.append(Cause("Misfire or weak cylinder", UNLIKELY,
-                         "No misfire codes and a steady idle (this car doesn't report "
+                         f"{no_misfire.capitalize()}, and a steady idle (this car doesn't report "
                          "misfire counts, so a very mild one can't be fully excluded)"))
     else:
         out.append(Cause("Misfire or weak cylinder", UNTESTED,
@@ -687,7 +696,8 @@ def _shake_checklist(codes, history, misfires=None):
         out.append(Cause(name, SUSPECT, "Gearbox codes: " + ", ".join(trans_codes)))
     else:
         out.append(Cause(name, MANUAL,
-                         "No gearbox codes. If the shake comes at a steady 60–90 km/h on light "
+                         ("Codes not read. " if unread else "No gearbox codes. ")
+                         + "If the shake comes at a steady 60–90 km/h on light "
                          "throttle and stops when you press harder or lift off, suspect the "
                          "torque converter: change the gearbox fluid first"))
 

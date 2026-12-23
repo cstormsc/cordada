@@ -74,6 +74,7 @@ LIVE_ROWS = [
 TRIMS = {"SHORT_FUEL_TRIM_1", "LONG_FUEL_TRIM_1"}
 TRIM_LIMIT = 10.0  # percent; beyond this the row is highlighted
 CYLINDERS = 4
+PASTE_KEYS = "⌘V" if sys.platform == "darwin" else "Ctrl+V"
 
 RED, AMBER, BLUE, GREEN, GREY = "#c0392b", "#b9770e", "#2471a3", "#1e8449", "#777777"
 LEVEL_COLOUR = {diagnosis.PROBLEM: RED, diagnosis.CHECK: AMBER,
@@ -247,12 +248,18 @@ def port_kind(port):
     return "Bluetooth"
 
 
+ENGINE_OFF_VOLTS = 12.8
+
+
 def battery_note(volts):
-    """What the battery voltage says about the engine."""
+    """What the battery voltage says about the engine. Cheap adapters read a few tenths
+    low, so between 12.8 and 13.2 V it could be either and only the voltage is given."""
     if volts is None:
         return ""
     if volts >= 13.2:
         return f"battery {volts:.1f} V, engine running"
+    if volts >= ENGINE_OFF_VOLTS:
+        return f"battery {volts:.1f} V"
     if volts >= 11.8:
         return f"battery {volts:.1f} V, engine off"
     return f"battery {volts:.1f} V, low"
@@ -377,7 +384,7 @@ class RealCar:
             "adapter's own name in the list (not Bluetooth-Incoming-Port).")
 
     def _silent_car_hint(self):
-        if self.volts is not None and self.volts < 13.2:
+        if self.volts is not None and self.volts < ENGINE_OFF_VOLTS:
             return (f" The battery reads {self.volts:.1f} V, so the engine seems to be off: "
                     "start it (or turn the ignition fully on) and try again.")
         return ""
@@ -485,6 +492,7 @@ class RealCar:
                     self._raw("ATSH" + header)
                 # K-line needs a few seconds to wake the engine computer up
                 lines = self._raw("0100", delay=6 if proto in "345" else 1.5)
+                self._check_link()  # unplugged is not the same as a silent car
                 if answered_0100(lines):
                     self.log.info("The engine computer answers on: %s", label)
                     found = (proto, header)
@@ -569,19 +577,28 @@ class RealCar:
         the computer that reported it (Engine, Transmission, ...)."""
         self._check_link()
         out, answered = [], False
-        for kind, cmd in (("Stored", self.obd.commands.GET_DTC),
-                          ("Pending", self.obd.commands.GET_CURRENT_DTC)):
+        for kind, cmd, mode in (("Stored", self.obd.commands.GET_DTC, 0x43),
+                                ("Pending", self.obd.commands.GET_CURRENT_DTC, 0x47)):
             r = self.c.query(cmd, force=True)
-            if r.is_null():
-                continue
-            answered = True
-            for m in r.messages:
+            # python-OBD also passes on "NO DATA" and refusals (7F ..) as messages
+            replies = [m for m in r.messages if bytes(m.data[:1]) == bytes([mode])]
+            if kind == "Stored":
+                answered = bool(replies) or self._no_codes_counted()
+            for m in replies:
                 module = self._module(m)
                 for code, desc in self._decode_dtcs(m):
                     desc = (desc or "Manufacturer-specific code").replace("OBDResponse",
                                                                           "Response")
                     out.append((code, kind, desc, module))
-        return (out if answered else None), self.misfires()
+        self._check_link()
+        return (out if out or answered else None), self.misfires()
+
+    def _no_codes_counted(self):
+        """True if the car's status reading says it has no stored codes. Some older cars
+        stay silent when asked for codes and there are none."""
+        r = self.c.query(self.obd.commands.STATUS, force=True)
+        return (any(bytes(m.data[:2]) == b"\x41\x01" for m in r.messages)
+                and r.value is not None and r.value.DTC_count == 0 and not r.value.MIL)
 
     def _can(self):
         return self.c.interface.protocol_id() in ("6", "7", "8", "9")
@@ -634,8 +651,20 @@ class RealCar:
         return counts
 
     def clear(self):
+        """Clears the codes. Returns None if the car confirmed it, else what went wrong."""
         self._check_link()
-        self.c.query(self.obd.commands.CLEAR_DTC, force=True)
+        r = self.c.query(self.obd.commands.CLEAR_DTC, force=True)
+        self._check_link()
+        replies = [bytes(m.data) for m in r.messages]
+        if any(d[:1] == b"\x44" for d in replies):
+            return None
+        if any(d[:1] == b"\x7f" for d in replies):
+            return ("The car refused to clear the codes. Turn the engine off, leave the "
+                    "ignition on, and try again.")
+        if self._no_codes_counted():
+            return None  # a "please wait" before the answer makes python-OBD drop both
+        return ("The car didn't confirm that the codes were cleared. Turn the engine off, "
+                "leave the ignition on, and try again.")
 
     def live(self, names=POLL):
         self._check_link()
@@ -752,7 +781,7 @@ class App(tk.Tk):
         self.live_on = False
         self.log_file = None
         self.log_writer = None
-        self.codes_data = []
+        self.codes_data = None    # None until the car has answered
         self.misfires = None
         self.history = []
         self.pull = None          # readings during the full-throttle test, or None
@@ -1023,7 +1052,7 @@ class App(tk.Tk):
 
     def _load_settings(self):
         try:
-            settings = json.loads(SETTINGS.read_text())
+            settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
         except Exception:
             settings = {}
         old = settings.get("engine")
@@ -1156,7 +1185,7 @@ class App(tk.Tk):
             LOG_DIR.mkdir(parents=True, exist_ok=True)
             self.settings.update(engine=self.engine.get(), units=self.units.get(),
                                  calibration=self.calib.get())
-            SETTINGS.write_text(json.dumps(self.settings))
+            SETTINGS.write_text(json.dumps(self.settings), encoding="utf-8")
         except Exception:
             pass
 
@@ -1317,7 +1346,8 @@ class App(tk.Tk):
                     done(value)
         except queue.Empty:
             pass
-        self.after(50, self._drain)
+        finally:  # keep going even if one result couldn't be shown
+            self.after(50, self._drain)
 
     def _error(self, err):
         self.scan_btn.config(text="Find Bluetooth LE")
@@ -1365,8 +1395,11 @@ class App(tk.Tk):
         self._run(scan, self._scanned)
 
     def _scanned(self, found):
-        self.scan_btn.config(state="normal", text="Find Bluetooth LE")
+        self.scan_btn.config(text="Find Bluetooth LE")
         self._refresh_ports(ble=found)
+        if self.car is not None or self.connecting is not None:
+            return  # connected while the search was running
+        self.scan_btn.config(state="normal")
         likely = [f for f in found if f[2]]
         if likely:
             self.port.set(f"BLE: {likely[0][0]}")
@@ -1453,6 +1486,8 @@ class App(tk.Tk):
                 self.settings["car_link"] = list(car.link)  # how this car talks
             self._save_settings()
         self.history, self.pull, self.pull_result = [], None, []
+        self.codes_data = self.misfires = None  # may be a different car
+        self.codes.delete(*self.codes.get_children())
         self.trip.reset()
         self._set_connected(True)
         self._set_conn("ok", car.summary)
@@ -1466,16 +1501,12 @@ class App(tk.Tk):
         self._run(self.car.codes, self._show_codes)
 
     def _show_codes(self, result):
+        if self.car is None:
+            return  # disconnected in the meantime
         codes, misfires = result
-        if codes is None:
-            self.misfires = misfires
-            self.codes.delete(*self.codes.get_children())
-            self.status.set("The car didn't answer the trouble-code request, so codes are "
-                            "unknown (not the same as no codes). Try Read codes again.")
-            return
         self.codes_data, self.misfires = codes, misfires
         self.codes.delete(*self.codes.get_children())
-        for code, kind, desc, *module in codes:
+        for code, kind, desc, *module in codes or []:
             self.codes.insert("", "end", values=(code, module[0] if module else "Engine",
                                                  kind, desc))
         if misfires is None:
@@ -1483,11 +1514,15 @@ class App(tk.Tk):
         else:
             self.misfire_lbl.config(text="Misfire counts: " + "   ".join(
                 f"cyl {c}: {n}" for c, n in misfires.items()))
+        self._refresh_panels(force=True)
+        if codes is None:
+            self.status.set("The car didn't answer the trouble-code request, so codes are "
+                            "unknown (not the same as no codes). Try Read codes again.")
+            return
         self.status.set((f"{len(codes)} trouble code{'s' * (len(codes) > 1)} found: see "
                          "the list and the "
                          "Diagnosis and tips tab." if codes else "No trouble codes stored.")
-                        + " Live data is updating.")
-        self._refresh_panels(force=True)
+                        + (" Live data is updating." if self.live_on else ""))
 
     def _clear_codes(self):
         if not messagebox.askyesno(
@@ -1497,7 +1532,15 @@ class App(tk.Tk):
                 "engine off. A real fault will come back.", icon="warning"):
             return
         self.status.set("Clearing codes…")
-        self._run(self.car.clear, lambda _: self._read_codes())
+        self._run(self.car.clear, self._cleared)
+
+    def _cleared(self, problem):
+        if self.car is None:
+            return  # disconnected in the meantime
+        if problem:
+            self.status.set(problem)
+        else:
+            self._read_codes()
 
     def _toggle_live(self):
         self.live_on = self.live_var.get()
@@ -1593,7 +1636,7 @@ class App(tk.Tk):
     def _save_report(self):
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         path = LOG_DIR / f"report-{datetime.now():%Y%m%d-%H%M%S}.txt"
-        path.write_text(self._report_text())
+        path.write_text(self._report_text(), encoding="utf-8")
         self.status.set(f"Report saved to {path}")
 
     # ---------- share with Claude ----------
@@ -1606,7 +1649,7 @@ class App(tk.Tk):
         ttk.Label(f, wraplength=560, justify="left", text=(
             "Describe the symptoms and any recent work on the car. The app adds the full "
             "report and the raw readings, copies everything to the clipboard and opens "
-            "Claude in your browser: paste it into a new chat (⌘V) and send.")).pack(fill="x")
+            f"Claude in your browser: paste it into a new chat ({PASTE_KEYS}) and send.")).pack(fill="x")
         notes = tk.Text(f, width=72, height=9, wrap="word", font=("Helvetica", 13),
                         relief="solid", borderwidth=1)
         notes.insert("1.0", self.settings.get("claude_notes", ""))
@@ -1628,14 +1671,17 @@ class App(tk.Tk):
         notes.focus_set()
 
     def _analysis_bundle(self, notes):
-        engine = self.engine.get()
+        car = performance.spec_text(self.engine.get())
+        if self.engine.get().startswith("Suzuki SX4"):
+            car = f"2012 {car}"
+        link = getattr(self.car, "protocol", None)
         if not self.history and not self.codes_data:
             data_note = "(No live data was recorded; the app wasn't connected to the car.)"
         else:
             data_note = ""
         parts = [
-            "I'm diagnosing my 2012 Suzuki SX4 with my own OBD-II scanner app (ELM327 adapter, "
-            f"generic OBD-II / SAE J1979 data over ISO 15765-4 CAN). Engine: {engine}.",
+            "I'm diagnosing my car with my own OBD-II scanner app (ELM327 adapter, generic "
+            f"OBD-II / SAE J1979 data{f' over {link}' if link else ''}). Car: {car}.",
             "",
             "Please analyse all of the data below as a whole: what is most likely causing the "
             "symptoms, what you can rule out, anything that looks abnormal or inconsistent, and "
@@ -1688,7 +1734,7 @@ class App(tk.Tk):
         text = self._analysis_bundle(notes)
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         path = LOG_DIR / f"for-claude-{datetime.now():%Y%m%d-%H%M%S}.md"
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8")
         self.clipboard_clear()
         self.clipboard_append(text)
         self.update()  # make sure the clipboard is set before the browser opens
@@ -1696,7 +1742,7 @@ class App(tk.Tk):
         if sys.platform == "darwin":
             subprocess.run(["open", "-R", str(path)], check=False)  # show it in Finder too
         self.status.set(f"Copied for Claude ({len(text) // 1000} KB). Paste it into the new "
-                        f"chat with ⌘V. Also saved to {path}")
+                        f"chat with {PASTE_KEYS}. Also saved to {path}")
 
     def _quit(self):
         if self.log_file:
