@@ -502,7 +502,9 @@ class RealCar:
         if not found:
             raise RuntimeError(
                 "The adapter works, but the engine computer didn't answer on any protocol "
-                "(CAN, K-line or J1850)." + (self._silent_car_hint() or
+                "(CAN, K-line or J1850)." + (
+                " If the adapter has an HS/MS switch, set it to HS (HS-CAN) and try again."
+                if self.kind == "USB" else "") + (self._silent_car_hint() or
                 " Likely causes: the adapter can't talk to cars properly (common in cheap "
                 "clones), or the OBD port's fuse is blown."))
         self._say(f"Found it: the engine computer answers on {protocol_label(*found)}. "
