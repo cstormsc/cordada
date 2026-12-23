@@ -376,8 +376,7 @@ class RealCar:
         if self.kind == "USB":
             return RuntimeError(
                 f"The USB adapter at {self.port} doesn't reply. Unplug it from the car and "
-                "the computer for 10 seconds, plug it back in, and try again. If it has a "
-                "switch, set it to HS-CAN (the normal OBD position).")
+                "the computer for 10 seconds, plug it back in, and try again.")
         return RuntimeError(
             "No reply from the Bluetooth adapter. Check it isn't connected to another device "
             "(a phone app or another computer), unplug it for 10 seconds, and pick the "
@@ -503,7 +502,7 @@ class RealCar:
             raise RuntimeError(
                 "The adapter works, but the engine computer didn't answer on any protocol "
                 "(CAN, K-line or J1850)." + (
-                " If the adapter has an HS/MS switch, set it to HS (HS-CAN) and try again."
+                " If the adapter has a switch, flip it to its other position and try again."
                 if self.kind == "USB" else "") + (self._silent_car_hint() or
                 " Likely causes: the adapter can't talk to cars properly (common in cheap "
                 "clones), or the OBD port's fuse is blown."))
