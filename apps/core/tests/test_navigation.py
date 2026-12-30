@@ -20,6 +20,7 @@ def test_menu_follows_the_order_of_the_work(client, member, acme):
         "Inicio",
         "Matriz de Impactos",
         "Ruta",
+        "Línea de tiempo",
         "Ascenso y Aprendizaje",
         "Formularios",
         "Bitácora",
@@ -27,9 +28,10 @@ def test_menu_follows_the_order_of_the_work(client, member, acme):
         "Guía de campo",
         "Configuración",
     ]
-    # The home cards list the modules in the same order.
+    # The home cards list the modules in the same order; the timeline is a view of the
+    # route, with a menu entry but no card of its own.
     cards = re.findall(r'<a class="card card-icon"[^>]*>.*?<strong>([^<]+)</strong>', html, re.S)
-    assert cards == _menu(html)[1:-1]
+    assert cards == [m for m in _menu(html)[1:-1] if m != "Línea de tiempo"]
 
 
 def test_menu_marks_the_current_module(client, member, acme):

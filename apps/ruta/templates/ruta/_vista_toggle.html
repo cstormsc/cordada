@@ -1,5 +1,6 @@
 {% load i18n %}
 <nav class="segmented" aria-label="{% translate 'Vista' %}">
-  <a href="{% url 'ruta:tablero' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}"{% if board %} aria-current="page"{% endif %}>{% translate "Tablero" %}</a>
-  <a href="{% url 'ruta:index' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}"{% if not board %} aria-current="page"{% endif %}>{% translate "Lista" %}</a>
+  <a href="{% url 'ruta:tablero' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}"{% if vista == "tablero" %} aria-current="page"{% endif %}>{% translate "Tablero" %}</a>
+  <a href="{% url 'ruta:index' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}"{% if not vista %} aria-current="page"{% endif %}>{% translate "Lista" %}</a>
+  <a href="{% url 'ruta:linea' request.client.slug %}{% if querystring %}?{{ querystring }}{% endif %}"{% if vista == "linea" %} aria-current="page"{% endif %}>{% translate "Línea de tiempo" %}</a>
 </nav>

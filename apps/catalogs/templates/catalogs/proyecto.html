@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Proyecto" %} · {% translate "Configuración" %} · {{ request.client.name }}{% endblock %}
+{% block content %}
+<div class="narrow">
+  <p class="backlink"><a href="{% url 'catalogs:index' request.client.slug %}">← {% translate "Configuración" %}</a></p>
+  <h1>{% translate "Proyecto" %}</h1>
+  <form method="post" class="form">
+    {% csrf_token %}
+    {{ form }}
+    <div class="row">
+      <button type="submit" class="btn">{% translate "Guardar" %}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

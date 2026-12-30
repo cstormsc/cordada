@@ -10,14 +10,15 @@ from django.views.decorators.http import require_POST
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
+from apps.catalogs.models import SystemCatalogItem
 from apps.core.attachments import file_response
 from apps.core.decorators import client_member_required
 from apps.core.models import Module
-from apps.core.permissions import Action, can
+from apps.core.permissions import Action, can, can_configure
 from apps.matriz.export import safe_cell
 from apps.matriz.models import Impacto
 
-from . import reports
+from . import linea, reports
 from .forms import ActividadForm, EvidenciaForm, FiltroForm, InformeForm
 from .models import DONE, Actividad, EstadoActividad, Evidencia
 
@@ -54,7 +55,7 @@ def _list_context(request):
     actividades = _visible(request)
     own_group_only = not _can(request, Action.VIEW)
     grupos = request.membership.grupos.all() if own_group_only else None
-    filtro = FiltroForm(request.GET or None, grupos=grupos)
+    filtro = FiltroForm(request.GET or None, grupos=grupos, user=request.user)
     listed = (
         filtro.filter(actividades.with_cumplimiento())
         .select_related("frente", "tiempo", "responsable")
@@ -105,6 +106,26 @@ def tablero(request, client_slug):
 
 
 @client_member_required
+@client_member_required
+def linea_tiempo(request, client_slug):
+    """The whole project on one calendar: a dot per activity, a lane per frente."""
+    context = _list_context(request)
+    todas = list(_visible(request).select_related("frente", "tiempo", "responsable"))
+    catalog = SystemCatalogItem.objects.order_by("order", "label")
+    context["linea"] = linea.timeline(
+        context["actividades"],
+        todas=todas,
+        frentes=catalog.filter(pk__in={a.frente_id for a in todas}),
+        tiempos=catalog.filter(pk__in={a.tiempo_id for a in todas if a.tiempo_id}),
+        today=timezone.localdate(),
+        fecha_cima=request.client.fecha_cima,
+        user=request.user,
+        client_slug=client_slug,
+    )
+    context["can_configure"] = can_configure(request.membership)
+    return render(request, "ruta/linea.html", context)
+
+
 @require_POST
 def mover(request, client_slug, numero):
     """JSON endpoint for drag and drop on the board."""
@@ -258,7 +279,7 @@ def informe_pdf(request, client_slug):
 @client_member_required
 def exportar(request, client_slug):
     _require(request, Action.VIEW)
-    filtro = FiltroForm(request.GET or None)
+    filtro = FiltroForm(request.GET or None, user=request.user)
     actividades = (
         filtro.filter(Actividad.objects.with_cumplimiento())
         .select_related("frente", "tiempo", "responsable", "canal")

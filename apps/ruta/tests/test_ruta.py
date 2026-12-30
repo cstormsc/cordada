@@ -238,7 +238,15 @@ class TestViews:
         client.force_login(equipo)
         body = client.get("/c/acme/ruta/").content.decode()
         auto = re.findall(r'name="(\w+)"[^>]*onchange="this.form.submit\(\)"', body)
-        assert sorted(auto) == ["cumplimiento", "estado", "frente", "grupo", "huerfanas", "tiempo"]
+        assert sorted(auto) == [
+            "cumplimiento",
+            "estado",
+            "frente",
+            "grupo",
+            "huerfanas",
+            "mias",
+            "tiempo",
+        ]
         assert 'name="q"' in body
 
     def test_orphan_filter(self, client, equipo, make_actividad, make_impacto):

@@ -2,7 +2,18 @@ from django import forms
 from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 
+from apps.core.models import Client
+
 from .models import Scale, ScaleLevel, SystemCatalogItem
+
+
+class ProyectoForm(forms.ModelForm):
+    """Project dates the client's team sets itself."""
+
+    class Meta:
+        model = Client
+        fields = ["fecha_cima"]
+        widgets = {"fecha_cima": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
 
 
 class ClientCatalogForm(forms.ModelForm):

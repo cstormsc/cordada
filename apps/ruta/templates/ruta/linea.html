@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load i18n assets %}
+{% block title %}{% translate "Línea de tiempo" %} · {{ request.client.name }}{% endblock %}
+{% block head %}<script src="{% asset 'js/linea.js' %}" defer></script>{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+  {% include "ruta/_encabezado.html" with vista="linea" %}
+
+  {% if not request.client.fecha_cima %}
+    <p class="msg">{% translate "Falta la fecha de cima (la salida en vivo) para marcar la cumbre." %}
+      {% if can_configure %}<a href="{% url 'catalogs:proyecto' request.client.slug %}">{% translate "Agregarla" %}</a>{% else %}{% translate "La define Administración en Configuración." %}{% endif %}</p>
+  {% endif %}
+
+  <div class="tl-tools">
+    <ul class="tl-legend" aria-label="{% translate 'Leyenda' %}">
+      <li><i class="tl-key tono-gray"></i>{% translate "Planificada" %}</li>
+      <li><i class="tl-key tono-blue"></i>{% translate "En curso" %}</li>
+      <li><i class="tl-key tono-warn"></i>{% translate "Vence en 7 días" %}</li>
+      <li><i class="tl-key tono-bad"></i>{% translate "Atrasada" %}</li>
+      <li><i class="tl-key tono-ok done"></i>{% translate "Hecha" %} <span aria-hidden="true">(✓ {% translate "verificada" %})</span></li>
+      <li><i class="tl-key-line"></i>{% translate "Retraso: de lo planificado a lo real" %}</li>
+      <li><i class="tl-key tono-ok done square"></i>{% translate "No planificada" %}</li>
+    </ul>
+    <div class="tl-switches">
+      <div class="segmented tl-scale" role="group" aria-label="{% translate 'Escala' %}">
+        <button type="button" data-scale="mes" aria-pressed="true">{% translate "Mes" %}</button>
+        <button type="button" data-scale="semana" aria-pressed="false">{% translate "Semana" %}</button>
+      </div>
+      <div class="segmented tl-view" role="group" aria-label="{% translate 'Vista' %}">
+        <button type="button" data-view="linea" aria-pressed="true">{% translate "Línea" %}</button>
+        <button type="button" data-view="lista" aria-pressed="false">{% translate "Lista" %}</button>
+      </div>
+    </div>
+  </div>
+
+  {% with l=linea %}
+  {% if l.data.items %}
+    <div id="tl" class="tl" data-client="{{ request.client.slug }}" aria-label="{% translate 'Línea de tiempo del proyecto' %}">
+      <div class="tl-labels"><div class="tl-labels-head">{% translate "Frente" %}</div></div>
+      <div class="tl-scroll"><div class="tl-canvas"></div></div>
+    </div>
+    {{ l.data|json_script:"tl-data" }}
+  {% endif %}
+
+  <div id="tl-agenda" class="tl-agenda panel table-wrap">
+    {% for row in l.agenda %}
+      {% if row.phase %}<h2 class="tl-agenda-phase">{{ row.phase }}</h2>{% endif %}
+      {% if row.hoy %}<p class="tl-agenda-hoy">{% translate "Hoy" %} · {% now "j M" %}</p>{% endif %}
+      {% if row.week %}<h3 class="tl-agenda-week">{% blocktranslate with d=row.week|date:"j M" %}Semana del {{ d }}{% endblocktranslate %}</h3>{% endif %}
+      {% with i=row.item %}
+      <div class="tl-agenda-row tono-{{ i.tono }}">
+        <i class="tl-key tono-{{ i.tono }}{% if i.hecha %} done{% endif %}{% if i.no_planificada %} square{% endif %}" aria-hidden="true"></i>
+        <span class="muted small nowrap">{{ i.when|date:"j M" }}</span>
+        <a href="{{ i.url }}">{{ i.codigo }} · {{ i.titulo }}<small>{{ i.frente_label }}{% if i.responsable %} · {{ i.responsable }}{% endif %}</small></a>
+        <span class="nowrap">{% if i.atrasada %}<span class="error small">{% blocktranslate count n=i.delay %}{{ n }} día de atraso{% plural %}{{ n }} días de atraso{% endblocktranslate %}</span>{% else %}<span class="state" data-flujo="actividad" data-estado="{{ i.estado }}">{{ i.estado_label }}</span>{% endif %}</span>
+      </div>
+      {% endwith %}
+    {% empty %}
+      <p class="muted tl-agenda-empty">{% translate "No hay actividades con fecha para mostrar." %}</p>
+    {% endfor %}
+    {% if l.agenda and l.hoy_al_final %}<p class="tl-agenda-hoy">{% translate "Hoy" %} · {% now "j M" %}</p>{% endif %}
+  </div>
+
+  {% if l.sin_fecha %}
+    <p class="muted small tl-sinfecha">{% translate "Sin fecha planificada ni real" %}:
+      {% for i in l.sin_fecha %}<a href="{{ i.url }}">{{ i.codigo }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% endwith %}
+
+  <div id="tl-pop" class="tl-pop" role="dialog" aria-label="{% translate 'Actividad' %}" hidden></div>
+{% endblock %}

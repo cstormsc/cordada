@@ -4,6 +4,11 @@
 {% block content %}
   <h1>{% translate "Configuración" %}</h1>
   <ul class="cards">
+    <li><a class="card" href="{% url 'catalogs:proyecto' request.client.slug %}">
+      <strong>{% translate "Proyecto" %}</strong>
+      <span class="muted">{% translate "Fecha de cima: el día de la salida en vivo, que marca la cumbre en la línea de tiempo." %}</span>
+      <span>{% if request.client.fecha_cima %}{% translate "Cima" %}: {{ request.client.fecha_cima|date:"j M Y" }}{% else %}{% translate "Sin fecha de cima" %}{% endif %}</span>
+    </a></li>
     <li><a class="card" href="{% url 'catalogs:personas' request.client.slug %}">
       <strong>{% translate "Personas" %}</strong>
       <span class="muted">{% translate "Cargo, departamento y grupos impactados que acompaña cada miembro (por ejemplo, el grupo de cada capitán)." %}</span>

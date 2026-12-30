@@ -86,14 +86,29 @@ def nav(request):
         return {}
     match = getattr(request, "resolver_match", None)
     current = match.namespace if match else ""
-    items = [
-        {
-            **link,
-            "href": reverse(link["url_name"], args=[client.slug]),
-            "active": current == link["module"],
-        }
-        for link in module_links(membership)
-    ]
+    on_timeline = current == Module.RUTA and match.url_name == "linea"
+    items = []
+    for link in module_links(membership):
+        items.append(
+            {
+                **link,
+                "href": reverse(link["url_name"], args=[client.slug]),
+                "active": current == link["module"] and not on_timeline,
+            }
+        )
+        if link["module"] == Module.RUTA:
+            # The whole project on one calendar: a view of the route, with its own entry.
+            items.append(
+                {
+                    "module": Module.RUTA,
+                    "icon": "linea",
+                    "title": _("Línea de tiempo"),
+                    "desc": _("Todo el proyecto en un calendario: actividades, fases y cima"),
+                    "href": reverse("ruta:linea", args=[client.slug]),
+                    "active": on_timeline,
+                    "reference": False,
+                }
+            )
     return {
         "nav_modules": items,
         "nav_home_active": bool(match and match.url_name == "client_home"),

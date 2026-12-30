@@ -7,7 +7,7 @@
 {% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block content %}
-  {% include "ruta/_encabezado.html" with board=True %}
+  {% include "ruta/_encabezado.html" with board=True vista="tablero" %}
   {% if can_edit %}<div class="board-hint"><p>{% translate "Arrastra una actividad a otra columna para cambiar su estado. Al marcarla completada te pedimos la fecha en que se hizo." %}</p></div>{% endif %}
 
   <div id="board-msg" class="board-msg" aria-live="polite"></div>
