@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Borrador · Línea de tiempo · Cordada</title>
+<style>
+:root {
+  --bg: #f4f6f8; --fg: #1f2933; --muted: #5b6672; --line: #e1e6eb; --line-strong: #cfd7df;
+  --accent: #384959; --accent-mid: #6a89a7; --accent-soft: #bdddfc; --tint: #eaf2fb;
+  --surface: #fff; --rope: #c8763a;
+  --ok: #1e6b3a; --ok-bg: #e5f4eb; --warn: #7a4a00; --warn-dot: #d98a12; --warn-bg: #fff4e5;
+  --bad: #b3261e; --bad-bg: #fcecea; --gray: #8a96a3; --blue: #3f78b5;
+  --radius: 10px; --shadow-sm: 0 1px 2px rgb(31 41 51 / 0.06);
+  --shadow-lg: 0 12px 32px -12px rgb(31 41 51 / 0.35);
+  --lane-label: 13rem;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 0.95rem/1.5 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg); background: var(--bg); }
+.draft { background: #fff4e5; border-bottom: 1px solid #f3c27a; color: var(--warn); padding: 0.45rem 1.25rem; font-size: 0.85rem; }
+.topbar { background: var(--accent); color: #fff; height: 3.5rem; display: flex; align-items: center; padding: 0 1.25rem; gap: 1rem; font-weight: 650; }
+.topbar span { font-weight: 400; opacity: 0.8; }
+.container { max-width: 80rem; margin: 0 auto; padding: 1.5rem 1.5rem 3rem; }
+h1 { margin: 0; font-size: 1.6rem; }
+.subtitle { margin: 0.2rem 0 1rem; color: var(--muted); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; margin-bottom: 0.9rem; }
+.chips { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.chip { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 99px; padding: 0.2rem 0.7rem; font: inherit; font-size: 0.82rem; cursor: pointer; color: var(--fg); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+select { font: inherit; font-size: 0.85rem; padding: 0.25rem 0.5rem; border: 1px solid #8a96a3; border-radius: 7px; background: #fff; }
+.seg { display: inline-flex; background: #e6eaee; border-radius: 8px; padding: 2px; }
+.seg button { border: 0; background: none; font: inherit; font-size: 0.82rem; padding: 0.25rem 0.7rem; border-radius: 6px; cursor: pointer; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: #fff; color: var(--fg); box-shadow: var(--shadow-sm); }
+.spacer { flex: 1; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; font-size: 0.8rem; color: var(--muted); margin: 0.2rem 0 0.8rem; align-items: center; }
+.legend i { display: inline-block; vertical-align: -2px; margin-right: 0.3rem; }
+
+/* Timeline */
+.tl { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); display: grid; grid-template-columns: var(--lane-label) 1fr; overflow: hidden; }
+.tl-labels { border-right: 1px solid var(--line); background: #fbfcfd; z-index: 2; }
+.tl-scroll { overflow-x: auto; position: relative; }
+.tl-canvas { position: relative; min-width: 100%; padding-bottom: 1.7rem; }
+.tl-labels::after { content: ""; display: block; height: 1.7rem; }
+.head { height: 3.6rem; border-bottom: 1px solid var(--line); position: relative; }
+.phase-row, .month-row { position: absolute; left: 0; right: 0; height: 1.8rem; }
+.month-row { top: 1.8rem; border-top: 1px solid var(--line); }
+.phase-label { position: absolute; top: 0.35rem; font-size: 0.75rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding-left: 0.5rem; white-space: nowrap; }
+.month { position: absolute; top: 0; height: 100%; border-left: 1px solid var(--line); font-size: 0.78rem; color: var(--muted); padding: 0.3rem 0.45rem; white-space: nowrap; }
+.week-tick { position: absolute; top: 3.6rem; bottom: 0; border-left: 1px dotted #edf0f3; }
+.band { position: absolute; top: 0; bottom: 0; }
+.band.b0 { background: rgb(231 234 238 / 0.45); } .band.b1 { background: rgb(211 228 245 / 0.35); }
+.band.b2 { background: rgb(240 224 200 / 0.45); } .band.b3 { background: rgb(198 206 215 / 0.3); }
+.golive { position: absolute; top: 1.8rem; bottom: 0; border-left: 2px solid var(--accent); z-index: 1; }
+.golive span { position: absolute; top: 0.3rem; left: -1px; transform: translateX(-50%); background: var(--accent); color: #fff; font-size: 0.7rem; font-weight: 650; border-radius: 99px; padding: 0.05rem 0.5rem; white-space: nowrap; }
+.today { position: absolute; top: 1.8rem; bottom: 0; border-left: 2px solid var(--rope); z-index: 1; }
+.today span { position: absolute; bottom: 0.3rem; left: 0; transform: translateX(-50%); background: var(--rope); color: #fff; font-size: 0.7rem; font-weight: 650; border-radius: 99px; padding: 0.05rem 0.45rem; }
+.lane-label { height: var(--h); border-bottom: 1px solid var(--line); padding: 0.55rem 0.6rem 0.4rem 0.4rem; display: flex; gap: 0.3rem; align-items: flex-start; }
+
+.lane-label button { border: 0; background: none; cursor: pointer; padding: 0.1rem 0.25rem; color: var(--muted); font-size: 0.8rem; border-radius: 5px; }
+.lane-label button:focus-visible, .dot:focus-visible, .more:focus-visible { outline: 2px solid var(--accent-mid); outline-offset: 2px; }
+.lane-label strong { display: block; font-size: 0.88rem; }
+.lane-label small { color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+.lane-label small b { color: var(--bad); font-weight: 600; }
+.labels-head { height: 3.6rem; border-bottom: 1px solid var(--line); padding: 0.5rem 0.7rem; font-size: 0.75rem; color: var(--muted); display: flex; align-items: flex-end; }
+.lane { position: relative; height: var(--h); border-bottom: 1px solid var(--line); }
+.lane.collapsed .dot, .lane.collapsed .conn, .lane.collapsed .tail, .lane.collapsed .more { display: none; }
+.density { display: none; position: absolute; top: 40%; height: 8px; border-radius: 4px; background: var(--accent-soft); }
+.lane.collapsed .density { display: block; }
+
+/* Marks: the visible dot is 12px, the button around it 26px for fingers. */
+.dot { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border: 0; padding: 0; background: none; cursor: pointer; z-index: 3; border-radius: 50%; }
+.dot::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; border: 2px solid var(--c); background: var(--fill, #fff); }
+.dot[data-done] { --fill: var(--c); }
+.dot::after { content: attr(data-glyph); position: absolute; inset: 0; display: grid; place-items: center; font-size: 8px; font-weight: 800; color: #fff; line-height: 1; }
+.dot[data-glyph="!"]::after { color: var(--c); font-size: 9px; }
+.dot:hover::before, .dot[aria-expanded="true"]::before { inset: 4px; box-shadow: 0 0 0 3px rgb(106 137 167 / 0.25); }
+.dot.np::before { border-radius: 3px; }
+.ghost { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 1.5px dashed var(--gray); background: #fff; z-index: 2; }
+.conn { position: absolute; height: 2px; margin-top: -1px; background: var(--c); opacity: 0.55; z-index: 2; }
+.tail { position: absolute; margin-top: -1px; border-top: 2px dashed var(--bad); opacity: 0.5; z-index: 2; }
+.more { position: absolute; z-index: 3; transform: translate(-50%, -50%); border: 1px solid var(--line-strong); background: #fff; border-radius: 99px; font: inherit; font-size: 0.72rem; font-weight: 650; padding: 0 0.4rem; cursor: pointer; }
+.c-gray { --c: var(--gray); } .c-blue { --c: var(--blue); } .c-ok { --c: var(--ok); } .c-warn { --c: var(--warn-dot); } .c-bad { --c: var(--bad); }
+
+/* Popover */
+.pop { position: fixed; z-index: 10; width: 17.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 0.75rem 0.85rem; font-size: 0.85rem; }
+.pop[hidden] { display: none; }
+.pop .code { color: var(--muted); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em; }
+.pop h3 { margin: 0.1rem 0 0.45rem; font-size: 0.95rem; line-height: 1.3; }
+.pop dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.6rem; }
+.pop dt { color: var(--muted); } .pop dd { margin: 0; }
+.pop a { display: inline-block; margin-top: 0.55rem; color: var(--accent); font-weight: 600; }
+.pop.peek a { display: none; }
+.pop ul { margin: 0.3rem 0 0; padding: 0; list-style: none; }
+.pop li { padding: 0.25rem 0; border-top: 1px solid var(--line); }
+.pop li button { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; color: var(--accent); padding: 0; }
+.state { display: inline-block; font-size: 0.75rem; font-weight: 600; border-radius: 99px; padding: 0 0.5rem; background: #e7eaee; }
+.state.s-en_curso { background: #cbdcee; } .state.s-completado, .state.s-verificado { background: var(--ok-bg); color: var(--ok); }
+.late { color: var(--bad); font-weight: 600; } .ontime { color: var(--ok); }
+
+.sinfecha { margin-top: 0.8rem; font-size: 0.85rem; color: var(--muted); }
+
+/* List / agenda view (also the phone layout) */
+.agenda { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.agenda h2 { position: sticky; top: 0; margin: 0; background: #fbfcfd; border-bottom: 1px solid var(--line); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 0.45rem 0.9rem; }
+.agenda h2.phase { background: var(--tint); color: var(--accent); }
+.agenda .row { display: grid; grid-template-columns: 1.1rem 4.3rem 1fr auto; gap: 0.6rem; align-items: center; padding: 0.5rem 0.9rem; border-bottom: 1px solid var(--line); font-size: 0.88rem; }
+.agenda .row i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--c); background: var(--fill, #fff); }
+.agenda .row i.done { --fill: var(--c); }
+.agenda .row .when { color: var(--muted); font-size: 0.8rem; }
+.agenda .row a { color: var(--fg); text-decoration: none; }
+.agenda .row small { color: var(--muted); display: block; font-size: 0.78rem; }
+.agenda .hoy { border-bottom: 2px solid var(--rope); color: var(--rope); font-size: 0.75rem; font-weight: 700; padding: 0.2rem 0.9rem; }
+
+/* Notes for the reviewer */
+.notes { margin-top: 2rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; }
+.note { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.2rem; }
+.note h2 { margin: 0 0 0.5rem; font-size: 1rem; }
+.note ul, .note ol { margin: 0; padding-left: 1.1rem; font-size: 0.88rem; }
+.note li { margin: 0.25rem 0; }
+
+@media (max-width: 768px) {
+  .container { padding: 1rem; }
+  .view-switch, .scale-switch { display: none; }
+  .tl, .legend { display: none !important; }
+  .agenda { display: block !important; }
+}
+</style>
+</head>
+<body>
+<div class="draft">Borrador para revisar · Datos de la demo (Banco Altiplano) · Hoy = 30 dic 2026 · La fecha de salida en vivo es un supuesto</div>
+<div class="topbar">Cordada <span>Banco Altiplano (demo) · Línea de tiempo</span></div>
+<main class="container">
+  <h1>Línea de tiempo</h1>
+  <p class="subtitle">Todo el proyecto de un vistazo: cada punto es una actividad de la Ruta. Pasa el mouse para ver un resumen; haz clic para fijarlo y abrir la actividad.</p>
+
+  <div class="toolbar">
+    <div class="chips" id="frentes" role="group" aria-label="Frentes"></div>
+    <select id="estado" aria-label="Estado">
+      <option value="">Todos los estados</option>
+      <option value="pendiente">Pendientes</option>
+      <option value="atrasada">Solo atrasadas</option>
+      <option value="hecha">Hechas</option>
+    </select>
+    <button class="chip" id="mias" aria-pressed="false" title="Como si entraras con Valentina Rojas">Solo mías</button>
+    <span class="spacer"></span>
+    <div class="seg scale-switch" role="group" aria-label="Escala">
+      <button data-scale="mes" aria-pressed="true">Mes</button><button data-scale="semana" aria-pressed="false">Semana</button>
+    </div>
+    <div class="seg view-switch" role="group" aria-label="Vista">
+      <button data-view="tl" aria-pressed="true">Línea</button><button data-view="lista" aria-pressed="false">Lista</button>
+    </div>
+  </div>
+
+  <div class="legend" aria-hidden="true">
+    <span><i class="dotkey" style="width:11px;height:11px;border-radius:50%;border:2px solid var(--gray);background:#fff"></i>Planificada</span>
+    <span><i style="width:11px;height:11px;border-radius:50%;border:2px solid var(--blue);background:#fff"></i>En curso</span>
+    <span><i style="width:11px;height:11px;border-radius:50%;background:var(--ok)"></i>Hecha (✓ verificada)</span>
+    <span><i style="width:11px;height:11px;border-radius:50%;border:2px solid var(--warn-dot);background:#fff"></i>Vence en 7 días</span>
+    <span><i style="width:11px;height:11px;border-radius:50%;border:2px solid var(--bad);background:#fff"></i>Atrasada (línea hasta hoy)</span>
+    <span><i style="width:22px;height:2px;background:var(--ok);opacity:.6;vertical-align:3px"></i>Retraso: de lo planificado a lo real</span>
+    <span><i style="width:11px;height:11px;border-radius:3px;background:var(--ok)"></i>No planificada</span>
+  </div>
+
+  <div class="tl" id="tl">
+    <div class="tl-labels" id="labels"><div class="labels-head">Frente</div></div>
+    <div class="tl-scroll" id="scroll"><div class="tl-canvas" id="canvas"></div></div>
+  </div>
+  <div class="agenda" id="agenda" hidden></div>
+  <p class="sinfecha" id="sinfecha"></p>
+
+  <div class="pop" id="pop" role="dialog" aria-modal="false" hidden></div>
+
+  <section class="notes">
+    <div class="note">
+      <h2>Qué muestra (v1)</h2>
+      <ul>
+        <li>Solo actividades de la Ruta, una fila por frente.</li>
+        <li>Fases del marco (Horizonte → Legado) como franjas de fondo; salida en vivo como línea fuerte; “Hoy” en color cuerda.</li>
+        <li>Punto hueco = planificada; punto lleno = hecha. La línea entre ambos es el retraso.</li>
+        <li>Semanas con más de 3 actividades en un frente se pliegan en “+N”.</li>
+        <li>Filtros por frente, estado y “Solo mías”, guardados en la dirección para compartir la vista.</li>
+        <li>En el celular y en “Lista” se ve como agenda por semana (también sirve para lectores de pantalla).</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h2>Lo dejamos para después</h2>
+      <ul>
+        <li>Fechas de otros módulos (compromisos P1 de la Matriz, cursos, formularios) como rombos en una fila aparte.</li>
+        <li>Volumen de tickets de la Bitácora como una barrita por semana, no como puntos.</li>
+        <li>Flechas de dependencia, arrastrar para reprogramar, exportar a PDF para el comité.</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h2>Decisiones para ti</h2>
+      <ol>
+        <li><b>Fecha de salida en vivo:</b> hoy Cordada no la guarda. ¿La agregamos en Configuración del proyecto (junto a inicio y cierre)? Sin ella, las fases se calculan de las fechas de las actividades.</li>
+        <li><b>Dónde vive:</b> propuesta, en el menú justo después de Ruta, más una franja resumida en el Dashboard.</li>
+        <li><b>Quién la ve:</b> ¿todos los roles con acceso a la Ruta, incluido el patrocinador (solo lectura)?</li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  const TODAY = d("2026-12-30"), START = d("2026-10-01"), END = d("2027-02-01");
+  const GOLIVE = d("2026-12-27"); // supuesto: el proyecto aún no guarda esta fecha
+  const ME = "Valentina Rojas";
+  const FRENTES = ["Comunicación", "Impactos", "Movilización", "Formación"];
+  const PHASES = [["Horizonte", "2026-10-01", "2026-11-12"], ["Travesía", "2026-11-12", "2026-12-19"], ["Cumbre", "2026-12-19", "2027-01-08"], ["Legado", "2027-01-08", "2027-02-01"]];
+  // Demo project: the real activities of Banco Altiplano.
+  const A = [
+    ["ACT-001", "Lanzamiento del proyecto Núcleo", "2026-10-07", "2026-10-07", "verificado", "Comunicación", "Ricardo Vidal"],
+    ["ACT-002", "Diagnóstico de preparación por grupo", "2026-10-17", "2026-10-19", "verificado", "Impactos", "Valentina Rojas"],
+    ["ACT-003", "Red de guías: formación inicial", "2026-10-27", "2026-11-01", "completado", "Movilización", "Valentina Rojas"],
+    ["ACT-004", "Activación de credenciales por sucursal", "2026-11-06", "2026-11-08", "verificado", "Formación", "Paula Navarro"],
+    ["ACT-009", "Taller de alertas de fraude con el proveedor", "2026-11-16", "2026-11-20", "completado", "Formación", "Andrés Molina"],
+    ["ACT-007", "Comunicado: qué cambia en tu caja", "2026-11-26", "2026-11-26", "completado", "Comunicación", "Valentina Rojas"],
+    ["ACT-005", "Simulación de caja en Sucursal Centro", "2026-12-02", "2026-12-04", "completado", "Formación", "Camila Soto"],
+    ["ACT-006", "Curso e-learning ficha única", "2026-12-06", null, "en_curso", "Formación", "Diego Paredes"],
+    ["ACT-008", "Reunión de jefes de sucursal: nuevo rol", "2026-12-08", null, "no_iniciado", "Movilización", "Camila Soto"],
+    ["ACT-016", "Boletín mensual de avance", "2026-12-11", "2026-12-14", "completado", "Comunicación", "Valentina Rojas"],
+    ["ACT-017", "Preparar el comité de avance con el patrocinador", "2026-12-18", null, "en_curso", "Impactos", "Administración"],
+    ["ACT-011", "Campaña de horario especial a clientes", "2026-12-20", null, "en_curso", "Comunicación", "Ricardo Vidal"],
+    ["ACT-010", "Conversatorio sobre el nuevo rol de back office", "2026-12-22", null, "no_iniciado", "Movilización", "Matías Fuentes"],
+    ["ACT-013", "Guion para el chat del fin de semana", "2026-12-26", null, "no_iniciado", "Comunicación", "Joaquín Herrera"],
+    ["ACT-012", "Formación en apertura digital (piloto)", "2026-12-31", null, "no_iniciado", "Formación", "Fernanda Ibáñez"],
+    ["ACT-014", "Plan de doble corrida de reportes", "2027-01-25", null, "no_iniciado", "Impactos", "Andrés Molina"],
+    ["ACT-015", "Visita del gerente a Sucursal Norte", null, "2026-12-13", "completado", "Movilización", "Ricardo Vidal"],
+  ].map(([codigo, titulo, plan, real, estado, frente, resp]) => {
+    const a = { codigo, titulo, plan: plan && d(plan), real: real && d(real), estado, frente, resp };
+    a.hecha = estado === "completado" || estado === "verificado";
+    a.atrasada = !a.hecha && a.plan && a.plan < TODAY;
+    a.pronto = !a.hecha && a.plan && !a.atrasada && days(TODAY, a.plan) <= 7;
+    a.np = !a.plan;
+    a.delay = a.hecha && a.plan && a.real ? days(a.plan, a.real) : a.atrasada ? days(a.plan, TODAY) : 0;
+    a.color = a.hecha ? "c-ok" : a.atrasada ? "c-bad" : a.pronto ? "c-warn" : a.estado === "en_curso" ? "c-blue" : "c-gray";
+    a.when = a.hecha ? (a.real || a.plan) : a.plan;
+    return a;
+  });
+  const ESTADOS = { no_iniciado: "No iniciada", en_curso: "En curso", completado: "Completada", verificado: "Verificada" };
+
+  const state = { frentes: new Set(FRENTES), estado: "", mias: false, scale: "mes", view: "tl", collapsed: new Set() };
+  const $ = (id) => document.getElementById(id);
+  function d(s) { return new Date(s + "T12:00:00"); }
+  function days(a, b) { return Math.round((b - a) / 864e5); }
+  function fmt(x) { return x ? x.toLocaleDateString("es", { day: "numeric", month: "short" }) : "—"; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  function visible() {
+    return A.filter((a) => state.frentes.has(a.frente)
+      && (!state.mias || a.resp === ME)
+      && (state.estado === "" || (state.estado === "atrasada" && a.atrasada) || (state.estado === "hecha" && a.hecha) || (state.estado === "pendiente" && !a.hecha)));
+  }
+
+  // ---- Toolbar
+  FRENTES.forEach((f) => {
+    const b = document.createElement("button");
+    b.className = "chip"; b.textContent = f; b.setAttribute("aria-pressed", "true");
+    b.onclick = () => { state.frentes.has(f) ? state.frentes.delete(f) : state.frentes.add(f); b.setAttribute("aria-pressed", state.frentes.has(f)); render(); };
+    $("frentes").appendChild(b);
+  });
+  $("estado").onchange = (e) => { state.estado = e.target.value; render(); };
+  $("mias").onclick = (e) => { state.mias = !state.mias; e.target.setAttribute("aria-pressed", state.mias); render(); };
+  document.querySelectorAll("[data-scale]").forEach((b) => b.onclick = () => { state.scale = b.dataset.scale; document.querySelectorAll("[data-scale]").forEach((x) => x.setAttribute("aria-pressed", x === b)); render(); });
+  document.querySelectorAll("[data-view]").forEach((b) => b.onclick = () => { state.view = b.dataset.view; document.querySelectorAll("[data-view]").forEach((x) => x.setAttribute("aria-pressed", x === b)); render(); });
+
+  // ---- Timeline
+  function render() {
+    closePop();
+    const items = visible();
+    $("tl").hidden = state.view !== "tl";
+    $("agenda").hidden = state.view !== "lista";
+    renderTimeline(items);
+    renderAgenda(items);
+    const sin = items.filter((a) => a.np);
+    $("sinfecha").textContent = sin.length ? `Sin fecha planificada: ${sin.map((a) => a.codigo).join(", ")} (se muestran en su fecha real, con forma cuadrada).` : "";
+  }
+
+  function renderTimeline(items) {
+    const scroll = $("scroll"), canvas = $("canvas"), labels = $("labels");
+    const total = days(START, END);
+    const width = state.scale === "mes" ? Math.max(scroll.clientWidth, 640) : total * 16;
+    const px = width / total;
+    const X = (date) => days(START, date) * px;
+    canvas.style.width = width + "px";
+    canvas.innerHTML = ""; labels.querySelectorAll(".lane-label").forEach((n) => n.remove());
+
+    const head = el("div", "head"); canvas.appendChild(head);
+    const phaseRow = el("div", "phase-row"), monthRow = el("div", "month-row");
+    head.append(phaseRow, monthRow);
+    PHASES.forEach(([name, s, e], i) => {
+      const band = el("div", "band b" + i); band.style.left = X(d(s)) + "px"; band.style.width = (X(d(e)) - X(d(s))) + "px"; canvas.appendChild(band);
+      const lab = el("div", "phase-label"); lab.textContent = name; lab.style.left = X(d(s)) + "px"; phaseRow.appendChild(lab);
+    });
+    for (let m = new Date(START); m < END; m.setMonth(m.getMonth() + 1)) {
+      const next = new Date(m); next.setMonth(next.getMonth() + 1);
+      const mm = el("div", "month"); mm.style.left = X(m) + "px"; mm.style.width = (X(next) - X(m)) + "px";
+      mm.textContent = m.toLocaleDateString("es", { month: "long", year: state.scale === "semana" || m.getMonth() === 0 || m.getTime() === START.getTime() ? "numeric" : undefined });
+      monthRow.appendChild(mm);
+    }
+    if (state.scale === "semana") {
+      for (let w = new Date(START); w < END; w.setDate(w.getDate() + 7)) { const t = el("div", "week-tick"); t.style.left = X(w) + "px"; canvas.appendChild(t); }
+    }
+    const gl = el("div", "golive"); gl.style.left = X(GOLIVE) + "px"; gl.innerHTML = "<span>Salida en vivo</span>"; canvas.appendChild(gl);
+    const td = el("div", "today"); td.style.left = X(TODAY) + "px"; td.innerHTML = "<span>Hoy</span>"; canvas.appendChild(td);
+
+    FRENTES.filter((f) => state.frentes.has(f)).forEach((frente) => {
+      const lane = items.filter((a) => a.frente === frente).sort((a, b) => (a.plan || a.when) - (b.plan || b.when));
+      // Stack marks that would touch: up to 3 rows, then fold the rest into "+N".
+      const rows = [[], [], []], folded = [];
+      lane.forEach((a) => {
+        const x = X(a.when), lo = a.plan && a.real ? Math.min(X(a.plan), x) : x;
+        const hi = a.atrasada ? X(TODAY) : x;
+        const r = rows.findIndex((row) => !row.length || lo - row[row.length - 1].hi > 22);
+        a.hi = hi;
+        if (r === -1) folded.push(Object.assign(a, { x })); else rows[r].push(Object.assign(a, { x, row: r }));
+      });
+      const h = 3.4 + 1.6 * Math.max(0, rows.filter((r) => r.length).length - 1);
+      const collapsed = state.collapsed.has(frente);
+      const laneH = collapsed ? "2.6rem" : h + "rem";
+
+      const label = el("div", "lane-label"); label.style.setProperty("--h", laneH);
+      const late = lane.filter((a) => a.atrasada).length;
+      label.innerHTML = `<button aria-expanded="${!collapsed}" aria-label="${collapsed ? "Mostrar" : "Plegar"} ${frente}">${collapsed ? "▸" : "▾"}</button>
+        <div><strong>${frente}</strong><small>${lane.length} actividades${late ? ` · <b>${late} atrasada${late > 1 ? "s" : ""}</b>` : ""}</small></div>`;
+      label.querySelector("button").onclick = () => { collapsed ? state.collapsed.delete(frente) : state.collapsed.add(frente); render(); };
+      labels.appendChild(label);
+
+      const row = el("div", "lane" + (collapsed ? " collapsed" : "")); row.style.setProperty("--h", laneH);
+      canvas.appendChild(row);
+      if (lane.length) {
+        const dens = el("div", "density");
+        const x0 = Math.min(...lane.map((a) => X(a.plan || a.when))), x1 = Math.max(...lane.map((a) => X(a.when)));
+        dens.style.left = x0 + "px"; dens.style.width = Math.max(8, x1 - x0) + "px"; row.appendChild(dens);
+      }
+      rows.flat().forEach((a) => {
+        const y = (1.7 + a.row * 1.6) + "rem";
+        if (a.hecha && a.plan && a.real && a.delay !== 0) {
+          const g = el("div", "ghost"); g.style.left = X(a.plan) + "px"; g.style.top = y; row.appendChild(g);
+          const c = el("div", "conn " + a.color); c.style.left = X(a.plan) + "px"; c.style.width = (a.x - X(a.plan)) + "px"; c.style.top = y; row.appendChild(c);
+        }
+        if (a.atrasada) {
+          const t = el("div", "tail"); t.style.left = a.x + "px"; t.style.width = (X(TODAY) - a.x) + "px"; t.style.top = y; row.appendChild(t);
+        }
+        const b = el("button", "dot " + a.color + (a.np ? " np" : ""));
+        b.style.left = a.x + "px"; b.style.top = y;
+        if (a.hecha) b.dataset.done = "";
+        if (a.estado === "verificado") b.dataset.glyph = "✓";
+        if (a.atrasada && state.scale === "semana") b.dataset.glyph = "!";
+        b.setAttribute("aria-label", aria(a)); b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-haspopup", "dialog");
+        b.dataset.codigo = a.codigo;
+        wire(b, () => card(a));
+        row.appendChild(b);
+      });
+      if (folded.length) {
+        const m = el("button", "more"); m.textContent = "+" + folded.length;
+        m.style.left = (folded[0].x + 16) + "px"; m.style.top = "1.7rem";
+        m.setAttribute("aria-label", `${folded.length} actividades más`);
+        wire(m, () => `<div class="code">${frente}</div><h3>${folded.length} actividades más esta semana</h3><ul>${folded.map((a) => `<li><button data-open="${a.codigo}">${a.codigo} · ${esc(a.titulo)}</button></li>`).join("")}</ul>`);
+        row.appendChild(m);
+      }
+    });
+    if (state.scale === "semana") scroll.scrollLeft = X(TODAY) - scroll.clientWidth / 3;
+  }
+
+  function aria(a) {
+    return `${a.codigo}, ${a.titulo}, ${ESTADOS[a.estado]}${a.np ? ", no planificada" : `, planificada ${fmt(a.plan)}`}${a.real ? `, hecha ${fmt(a.real)}` : ""}${a.delay > 0 ? `, ${a.delay} días de atraso` : ""}, responsable ${a.resp}`;
+  }
+  function card(a) {
+    const delay = a.np ? "<span>No planificada</span>"
+      : a.delay > 0 ? `<span class="late">${a.atrasada ? "Atrasada " : "+"}${a.delay} día${a.delay > 1 ? "s" : ""}</span>`
+      : a.hecha ? '<span class="ontime">A tiempo</span>' : "";
+    return `<div class="code">${a.codigo} · ${a.frente}</div><h3>${esc(a.titulo)}</h3>
+      <dl><dt>Estado</dt><dd><span class="state s-${a.estado}">${ESTADOS[a.estado]}</span></dd>
+      <dt>Fecha</dt><dd>${fmt(a.plan)}${a.real ? " → " + fmt(a.real) : ""} ${delay}</dd>
+      <dt>Responsable</dt><dd>${esc(a.resp)}</dd></dl>
+      <a href="#" onclick="return false">Ver actividad →</a>`;
+  }
+
+  // ---- Popover: hover peeks (after 150 ms), click / Enter pins it.
+  const pop = $("pop"); let pinned = null, timer = null;
+  function wire(btn, html) {
+    btn.addEventListener("mouseenter", () => { if (pinned) return; clearTimeout(timer); timer = setTimeout(() => show(btn, html(), false), 150); });
+    btn.addEventListener("mouseleave", () => { clearTimeout(timer); if (!pinned) closePop(); });
+    btn.addEventListener("click", (e) => { e.stopPropagation(); if (pinned === btn) return closePop(); show(btn, html(), true); });
+    btn.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const sibs = [...btn.parentNode.querySelectorAll(".dot, .more")].sort((p, q) => parseFloat(p.style.left) - parseFloat(q.style.left));
+      const next = sibs[sibs.indexOf(btn) + (e.key === "ArrowRight" ? 1 : -1)];
+      if (next) { e.preventDefault(); next.focus(); }
+    });
+  }
+  function show(btn, html, pin) {
+    closePop(); pop.innerHTML = html; pop.hidden = false; pop.classList.toggle("peek", !pin);
+    const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    let left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+    let top = r.bottom + 6; if (top + h > innerHeight - 8) top = r.top - h - 6;
+    pop.style.left = left + "px"; pop.style.top = top + "px";
+    if (pin) { pinned = btn; btn.setAttribute("aria-expanded", "true"); }
+    pop.querySelectorAll("[data-open]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); const a = A.find((x) => x.codigo === b.dataset.open); show(btn, card(a), true); });
+  }
+  function closePop() {
+    pop.hidden = true;
+    if (pinned) { pinned.setAttribute("aria-expanded", "false"); const p = pinned; pinned = null; if (document.activeElement === document.body) p.focus(); }
+  }
+  document.addEventListener("click", (e) => { if (!pop.contains(e.target)) closePop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pinned) { const p = pinned; closePop(); p.focus(); } });
+  addEventListener("resize", () => state.view === "tl" && render());
+  addEventListener("scroll", () => pinned || closePop(), true);
+
+  // ---- Agenda (list view and phones)
+  function renderAgenda(items) {
+    const sorted = items.slice().sort((a, b) => a.when - b.when);
+    let html = "", week = "", phase = "", hoy = false;
+    sorted.forEach((a) => {
+      const ph = PHASES.find(([, s, e]) => a.when >= d(s) && a.when < d(e));
+      if (ph && ph[0] !== phase) { phase = ph[0]; html += `<h2 class="phase">${phase}</h2>`; }
+      if (!hoy && a.when >= TODAY) { hoy = true; html += '<div class="hoy">Hoy · 30 dic</div>'; }
+      const monday = new Date(a.when); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+      const wk = "Semana del " + fmt(monday);
+      if (wk !== week) { week = wk; html += `<h2>${wk}</h2>`; }
+      html += `<div class="row ${a.color}"><i class="${a.hecha ? "done" : ""}" aria-hidden="true"></i><span class="when">${fmt(a.when)}</span>
+        <a href="#" onclick="return false" aria-label="${esc(aria(a))}">${a.codigo} · ${esc(a.titulo)}<small>${a.frente} · ${esc(a.resp)}</small></a>
+        <span class="state s-${a.estado}">${a.atrasada ? `<span class="late">+${a.delay} d</span>` : ESTADOS[a.estado]}</span></div>`;
+    });
+    if (!hoy) html += '<div class="hoy">Hoy · 30 dic</div>';
+    $("agenda").innerHTML = html || '<p style="padding:1rem">Sin actividades con estos filtros.</p>';
+  }
+  function el(tag, cls) { const n = document.createElement(tag); n.className = cls; return n; }
+
+  render();
+})();
+</script>
+</body>
+</html>
