@@ -7,6 +7,7 @@ app_name = "ruta"
 urlpatterns = [
     path("", views.index, name="index"),
     path("tablero/", views.tablero, name="tablero"),
+    path("linea/", views.linea_tiempo, name="linea"),
     path("nueva/", views.crear, name="crear"),
     path("<int:numero>/mover/", views.mover, name="mover"),
     path("exportar/", views.exportar, name="exportar"),

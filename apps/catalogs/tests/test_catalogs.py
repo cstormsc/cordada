@@ -114,6 +114,17 @@ class TestClientConfigViews:
         client.force_login(user)
         assert client.get("/c/acme/configuracion/").status_code == 403
 
+    def test_project_summit_date(self, client, admin, member):
+        url = "/c/acme/configuracion/proyecto/"
+        assert "Sin fecha de cima" in client.get("/c/acme/configuracion/").content.decode()
+        assert client.post(url, {"fecha_cima": "2027-03-15"}).status_code == 302
+        admin.refresh_from_db()
+        assert admin.fecha_cima.isoformat() == "2027-03-15"
+        assert "15 Mar 2027" in client.get("/c/acme/configuracion/").content.decode()
+        user, _ = member(Role.EQUIPO_CAMBIO, client=admin, email="equipo@example.com")
+        client.force_login(user)
+        assert client.get(url).status_code == 403
+
     def test_add_edit_and_deactivate(self, client, admin):
         assert client.post(self.url, {"name": "Cobranzas", "order": 0}).status_code == 302
         with tenant_context(admin):

@@ -218,7 +218,11 @@ class Builder:
         if admin is None:
             raise ValueError(f"No existe una cuenta con el correo {self.admin_email}.")
         self.client = Client.objects.create(
-            name=NAME, slug=SLUG, enabled_modules=list(Module.values), created_by=admin
+            name=NAME,
+            slug=SLUG,
+            enabled_modules=list(Module.values),
+            fecha_cima=day(12),  # between the summit activities of the route
+            created_by=admin,
         )
         with transaction.atomic(), tenant_context(self.client):
             self.catalogs()

@@ -13,7 +13,7 @@ from apps.core.decorators import client_admin_required, client_group_assigner_re
 from apps.core.models import Membership
 from apps.core.permissions import can_configure
 
-from .forms import client_catalog_form
+from .forms import ProyectoForm, client_catalog_form
 from .models import Canal, Cargo, CategoriaResponsable, GrupoImpactado, UnidadOrganizacional
 
 BASE_FIELDS = ["name", "description", "order"]
@@ -73,6 +73,17 @@ def config_index(request, client_slug):
         for key, (model, _form, help_text) in CLIENT_CATALOGS.items()
     ]
     return render(request, "catalogs/config_index.html", {"catalogs": catalogs})
+
+
+@client_admin_required
+def proyecto(request, client_slug):
+    """Project-wide settings: for now the go-live date (fecha de cima)."""
+    form = ProyectoForm(request.POST or None, instance=request.client)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, _("Proyecto actualizado."))
+        return redirect("catalogs:index", client_slug=client_slug)
+    return render(request, "catalogs/proyecto.html", {"form": form})
 
 
 @client_admin_required

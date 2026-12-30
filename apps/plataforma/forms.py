@@ -23,6 +23,7 @@ class ClientForm(forms.ModelForm):
             "slug",
             "is_active",
             "enabled_modules",
+            "fecha_cima",
             "tamano_minimo_grupo",
             "retencion_anos",
         ]
@@ -30,6 +31,9 @@ class ClientForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["tamano_minimo_grupo"].required = False
+        self.fields["fecha_cima"].widget = forms.DateInput(
+            attrs={"type": "date"}, format="%Y-%m-%d"
+        )
         self.fields["retencion_anos"].required = False
         self.fields["retencion_anos"].widget.attrs["min"] = 1
         self.fields["slug"].required = False

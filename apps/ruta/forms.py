@@ -161,9 +161,11 @@ class FiltroForm(forms.Form):
         empty_label=_("Todos"),
     )
     huerfanas = forms.BooleanField(label=_("Solo huérfanas"), required=False)
+    mias = forms.BooleanField(label=_("Solo mías"), required=False)
 
-    def __init__(self, *args, grupos=None, **kwargs):
+    def __init__(self, *args, grupos=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.user = user
         # Dropdowns and the checkbox filter as soon as they change; the text search
         # waits for Enter or "Filtrar" so the page doesn't reload while typing.
         for name, field in self.fields.items():
@@ -188,6 +190,8 @@ class FiltroForm(forms.Form):
             qs = qs.filter(grupos=d["grupo"])
         if d["huerfanas"]:
             qs = qs.huerfanas()
+        if d["mias"] and self.user is not None:
+            qs = qs.filter(responsable=self.user)
         return qs
 
 

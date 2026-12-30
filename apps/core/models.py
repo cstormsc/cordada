@@ -132,6 +132,15 @@ class Client(models.Model):
             "la plataforma; la política de privacidad aún está por definir."
         ),
     )
+    fecha_cima = models.DateField(
+        _("fecha de cima"),
+        null=True,
+        blank=True,
+        help_text=_(
+            "El día de la salida en vivo: el cambio entra en uso. Marca la cumbre en la "
+            "línea de tiempo del proyecto."
+        ),
+    )
     created_at = models.DateTimeField(_("creado"), auto_now_add=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
