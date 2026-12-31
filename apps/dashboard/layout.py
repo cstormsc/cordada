@@ -5,6 +5,7 @@ later appear in their default place, so a saved layout never breaks the page."""
 from django.utils.translation import gettext_lazy as _
 
 MODULES = {
+    "linea": _("Línea de tiempo"),
     "avance": _("Avance general del proyecto"),
     "alertas": _("Alertas"),
     "preparacion": _("Índice de preparación por grupo"),
@@ -17,6 +18,7 @@ MODULES = {
 }
 DEFAULT = {
     "main": [
+        "linea",
         "avance",
         "preparacion",
         "tickets",

@@ -196,3 +196,41 @@ class TestView:
         assert titles[titles.index("Ruta") + 1] == "Línea de tiempo"
         current = [t for attrs, t in links if 'aria-current="page"' in attrs]
         assert current == ["Línea de tiempo"]
+
+
+class TestDashboardStrip:
+    def test_positions_and_counts(self, make_actividad):
+        acts = [
+            make_actividad(fecha_planificada=D(2026, 10, 1), tiempo=catalog("tiempo", "horizonte")),
+            make_actividad(
+                fecha_planificada=D(2026, 11, 1),
+                estado=EstadoActividad.COMPLETADO,
+                fecha_real=D(2026, 11, 1),
+            ),
+        ]
+        t = linea.timeline(
+            acts,
+            todas=acts,
+            frentes=SystemCatalogItem.objects.filter(catalog="frente"),
+            tiempos=SystemCatalogItem.objects.filter(catalog="tiempo"),
+            today=TODAY,
+            fecha_cima=D(2026, 12, 20),
+            user=None,
+            client_slug="acme",
+        )
+        s = linea.strip(t)  # October to December: 92 days
+        assert (s["total"], s["hechas"], s["atrasadas"], s["cima_dias"]) == (2, 1, 1, 10)
+        assert [d["left"] for d in s["dots"]] == [0.0, 33.7]
+        assert s["phases"] == [{"name": "Horizonte", "left": 0.0, "width": 100.0}]
+
+    def test_on_the_dashboard(self, client, equipo, make_actividad, acme):
+        client.force_login(equipo)
+        assert 'data-mod="linea"' not in client.get("/c/acme/dashboard/").content.decode()
+        make_actividad()
+        acme.fecha_cima = D(2099, 1, 1)
+        acme.save()
+        body = client.get("/c/acme/dashboard/").content.decode()
+        main = body[body.index('data-col="main"') :]
+        assert main.index('data-mod="linea"') < main.index('data-mod="avance"')
+        assert "0</strong> de 1 actividades hechas" in body and "cima en" in body
+        assert "/c/acme/ruta/linea/" in body

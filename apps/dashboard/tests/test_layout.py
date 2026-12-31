@@ -63,7 +63,7 @@ class TestLayoutRules:
         out = layout.resolve({"main": ["impactos"], "side": ["tickets"], "hidden": ["alertas"]})
         assert out["hidden"] == ["alertas"]
         assert out["side"] == ["tickets"]
-        assert out["main"][0] == "avance" and "preparacion" in out["main"]
+        assert out["main"][:2] == ["linea", "avance"] and "preparacion" in out["main"]
         assert sorted(m for col in out.values() for m in col) == sorted(layout.MODULES)
 
     def test_nothing_saved_is_the_default(self):

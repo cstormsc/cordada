@@ -11,6 +11,8 @@ from apps.catalogs.models import SystemCatalog, SystemCatalogItem
 from apps.core.decorators import client_member_required, client_permission_required
 from apps.core.models import Module, Role
 from apps.core.permissions import Action, can
+from apps.ruta import linea
+from apps.ruta.models import Actividad
 
 from . import indicators as ind
 from . import layout as dash_layout
@@ -50,6 +52,23 @@ def guardar_layout(request, client_slug):
     return JsonResponse({"ok": True, "layout": dash_layout.resolve(layout)})
 
 
+def _timeline_strip(request):
+    """The whole route in one line, for members who can see the route; None otherwise."""
+
+    def allowed(action):
+        return can(request.user, request.client, Module.RUTA, action, membership=request.membership)
+
+    if allowed(Action.VIEW):
+        actividades = Actividad.objects.all()
+    elif allowed(Action.VIEW_OWN_GROUP):
+        actividades = Actividad.objects.of_groups(request.membership.grupos.all())
+    else:
+        return None
+    actividades = actividades.select_related("frente", "tiempo", "responsable")
+    t = linea.for_request(request, actividades, actividades)
+    return linea.strip(t) if t["data"]["items"] else None
+
+
 @client_member_required
 def index(request, client_slug):
     if not _can_view(request):
@@ -67,6 +86,8 @@ def index(request, client_slug):
     readiness = ind.readiness_by_group(ctx)
     verde, amarillo = ind.threshold("tr_preparacion")
 
+    strip = _timeline_strip(request)
+
     def module(mod):
         m = {"id": mod, "label": dash_layout.MODULES[mod], "template": f"dashboard/mod/{mod}.html"}
         if mod in frentes:
@@ -75,6 +96,8 @@ def index(request, client_slug):
             m["item"] = frente_items.get(mod)  # its methodology text, for the "?"
         if mod == "avance":
             m["tile"], m["empty"] = general, general is None  # deactivated in configuration
+        if mod == "linea":
+            m["strip"], m["empty"] = strip, strip is None
         return m
 
     saved = Preferencia.objects.filter(usuario=request.user).values_list("layout", flat=True)

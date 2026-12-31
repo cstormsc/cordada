@@ -10,7 +10,6 @@ from django.views.decorators.http import require_POST
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from apps.catalogs.models import SystemCatalogItem
 from apps.core.attachments import file_response
 from apps.core.decorators import client_member_required
 from apps.core.models import Module
@@ -110,18 +109,8 @@ def tablero(request, client_slug):
 def linea_tiempo(request, client_slug):
     """The whole project on one calendar: a dot per activity, a lane per frente."""
     context = _list_context(request)
-    todas = list(_visible(request).select_related("frente", "tiempo", "responsable"))
-    catalog = SystemCatalogItem.objects.order_by("order", "label")
-    context["linea"] = linea.timeline(
-        context["actividades"],
-        todas=todas,
-        frentes=catalog.filter(pk__in={a.frente_id for a in todas}),
-        tiempos=catalog.filter(pk__in={a.tiempo_id for a in todas if a.tiempo_id}),
-        today=timezone.localdate(),
-        fecha_cima=request.client.fecha_cima,
-        user=request.user,
-        client_slug=client_slug,
-    )
+    todas = _visible(request).select_related("frente", "tiempo", "responsable")
+    context["linea"] = linea.for_request(request, context["actividades"], todas)
     context["can_configure"] = can_configure(request.membership)
     return render(request, "ruta/linea.html", context)
 
