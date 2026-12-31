@@ -996,3 +996,25 @@ main.con-montana .login { background: rgb(255 255 255 / 0.88); border-color: rgb
   .tl, .tl-switches, .tl-legend { display: none !important; }
   .tl-agenda { display: block; }
 }
+
+/* Dashboard: the timeline in one line (dashboard/mod/linea.html). */
+.tl-strip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.tl-strip-head h2 { margin: 0; }
+.tl-strip-head a { font-size: 0.88rem; }
+.tl-strip-summary { margin: 0.35rem 0 0.9rem; font-size: 0.92rem; }
+.tl-strip-track { position: relative; height: 3.5rem; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+.tl-strip-phase { position: absolute; top: 0; bottom: 0; border-right: 1px solid rgb(255 255 255 / 0.8); }
+.tl-strip-phase span { position: absolute; top: 0.3rem; left: 0.4rem; right: 0.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.66rem; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.tl-strip-phase.b0 { background: rgb(231 234 238 / 0.7); } .tl-strip-phase.b1 { background: rgb(211 228 245 / 0.6); }
+.tl-strip-phase.b2 { background: rgb(240 224 200 / 0.7); } .tl-strip-phase.b3 { background: rgb(198 206 215 / 0.5); }
+.tl-strip-dot { position: absolute; bottom: 0.55rem; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; border: 1.5px solid var(--c); background: #fff; }
+.tl-strip-dot.done { background: var(--c); }
+.tl-strip-cima, .tl-strip-hoy { position: absolute; top: 0; bottom: 0; }
+.tl-strip-cima { border-left: 2px solid var(--accent); }
+.tl-strip-hoy { border-left: 2px solid var(--rope); }
+.tl-strip-cima span, .tl-strip-hoy span { position: absolute; top: 1.3rem; left: 0; padding: 0 0.35rem; border-radius: 99px; color: #fff; font-size: 0.62rem; font-weight: 650; white-space: nowrap; }
+.tl-strip-cima span { background: var(--accent); }
+.tl-strip .izq span { left: auto; right: 0; } /* the earlier of the two marks labels to its left */
+.tl-strip-hoy span { background: var(--rope); }
+.tl-strip-months { position: relative; height: 1.1rem; margin-top: 0.2rem; }
+.tl-strip-months span { position: absolute; font-size: 0.72rem; color: var(--muted); padding-left: 0.2rem; border-left: 1px solid var(--line-strong); line-height: 1; }

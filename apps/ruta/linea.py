@@ -9,6 +9,9 @@ readers.
 import datetime
 
 from django.urls import reverse
+from django.utils import timezone
+
+from apps.catalogs.models import SystemCatalogItem
 
 from .models import DONE, EstadoActividad
 
@@ -165,4 +168,58 @@ def timeline(actividades, *, todas, frentes, tiempos, today, fecha_cima, user, c
         "hoy_al_final": not hoy,
         "sin_fecha": [i for i in items if not i["when"]],
         "count": len(items),
+    }
+
+
+def for_request(request, actividades, todas):
+    """``timeline`` for the member of this request: catalogs, today, the summit date."""
+    todas = list(todas)
+    catalog = SystemCatalogItem.objects.order_by("order", "label")
+    return timeline(
+        actividades,
+        todas=todas,
+        frentes=catalog.filter(pk__in={a.frente_id for a in todas}),
+        tiempos=catalog.filter(pk__in={a.tiempo_id for a in todas if a.tiempo_id}),
+        today=timezone.localdate(),
+        fecha_cima=request.client.fecha_cima,
+        user=request.user,
+        client_slug=request.client.slug,
+    )
+
+
+def strip(t):
+    """The timeline squeezed into one line for the dashboard: positions in % of the
+    calendar, and the counts that go with it."""
+    data = t["data"]
+    start = datetime.date.fromisoformat(data["start"])
+    total = (datetime.date.fromisoformat(data["end"]) - start).days
+
+    def pct(iso):
+        return round((datetime.date.fromisoformat(iso) - start).days * 100 / total, 2)
+
+    today = datetime.date.fromisoformat(data["today"])
+    items = data["items"]
+    return {
+        "phases": [
+            {"name": p["name"], "left": pct(p["start"]), "width": pct(p["end"]) - pct(p["start"])}
+            for p in data["phases"]
+        ],
+        "months": [
+            {"left": pct(m["start"]), "start": datetime.date.fromisoformat(m["start"])}
+            for m in data["months"]
+        ],
+        "cima": pct(data["cima"]) if data["cima"] else None,
+        "cima_fecha": datetime.date.fromisoformat(data["cima"]) if data["cima"] else None,
+        "cima_dias": (datetime.date.fromisoformat(data["cima"]) - today).days
+        if data["cima"]
+        else None,
+        "hoy": pct(data["today"]),
+        "dots": [
+            {"left": pct(i["when"]), "tono": i["tono"], "hecha": i["hecha"]}
+            for i in sorted(items, key=lambda i: i["hecha"])  # done ones under the open ones
+        ],
+        "total": len(items) + len(t["sin_fecha"]),
+        "hechas": sum(1 for i in items if i["hecha"])
+        + sum(1 for i in t["sin_fecha"] if i["hecha"]),
+        "atrasadas": sum(1 for i in items if i["atrasada"]),
     }

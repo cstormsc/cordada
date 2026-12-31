@@ -1,0 +1,23 @@
+{% load i18n %}{% with s=m.strip %}
+<div class="panel tl-strip">
+  <div class="tl-strip-head">
+    <h2 id="mod-linea">{% translate "Línea de tiempo" %}</h2>
+    <a href="{% url 'ruta:linea' request.client.slug %}">{% translate "Ver la línea completa" %} →</a>
+  </div>
+  <p class="tl-strip-summary">
+    {% blocktranslate with h=s.hechas t=s.total %}<strong>{{ h }}</strong> de {{ t }} actividades hechas{% endblocktranslate %}
+    {% if s.atrasadas %}· <a class="error" href="{% url 'ruta:linea' request.client.slug %}?cumplimiento=no_realizada">{% blocktranslate count n=s.atrasadas %}{{ n }} atrasada{% plural %}{{ n }} atrasadas{% endblocktranslate %}</a>{% endif %}
+    · {% if s.cima_dias is None %}<span class="muted">{% translate "sin fecha de cima" %}</span>
+      {% elif s.cima_dias > 0 %}{% blocktranslate count n=s.cima_dias with f=s.cima_fecha|date:"j M" %}cima en {{ n }} día ({{ f }}){% plural %}cima en {{ n }} días ({{ f }}){% endblocktranslate %}
+      {% elif s.cima_dias == 0 %}<strong>{% translate "hoy es la cima" %}</strong>
+      {% else %}{% blocktranslate with f=s.cima_fecha|date:"j M" %}cima alcanzada el {{ f }}{% endblocktranslate %}{% endif %}
+  </p>
+  <div class="tl-strip-track" aria-hidden="true">
+    {% for p in s.phases %}<div class="tl-strip-phase b{% cycle 0 1 2 3 %}" style="left: {{ p.left|stringformat:'s' }}%; width: {{ p.width|stringformat:'s' }}%"><span>{{ p.name }}</span></div>{% endfor %}
+    {% for d in s.dots %}<i class="tl-strip-dot tono-{{ d.tono }}{% if d.hecha %} done{% endif %}" style="left: {{ d.left|stringformat:'s' }}%"></i>{% endfor %}
+    {% if s.cima is not None %}<div class="tl-strip-cima{% if s.cima <= s.hoy %} izq{% endif %}" style="left: {{ s.cima|stringformat:'s' }}%"><span>{% translate "Cima" %}</span></div>{% endif %}
+    <div class="tl-strip-hoy{% if s.cima is not None and s.hoy < s.cima %} izq{% endif %}" style="left: {{ s.hoy|stringformat:'s' }}%"><span>{% translate "Hoy" %}</span></div>
+  </div>
+  <div class="tl-strip-months" aria-hidden="true">{% for mo in s.months %}<span style="left: {{ mo.left|stringformat:'s' }}%">{{ mo.start|date:"M" }}</span>{% endfor %}</div>
+</div>
+{% endwith %}
