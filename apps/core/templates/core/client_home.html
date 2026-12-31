@@ -44,7 +44,7 @@
   <ul class="cards">
     {% for m in modules %}
       {% url m.url_name request.client.slug as href %}
-      {% include "core/_module_card.html" with module=m.module title=m.title desc=m.desc %}
+      {% include "core/_module_card.html" with module=m.icon title=m.title desc=m.desc %}
     {% empty %}
       <li class="muted">{% translate "Tu rol no tiene módulos activos en este cliente." %}</li>
     {% endfor %}
