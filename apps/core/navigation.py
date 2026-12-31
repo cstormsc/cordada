@@ -43,7 +43,8 @@ ENTRY = {
 
 
 def module_links(membership):
-    """One entry per module this member can open: {module, title, desc, url_name}.
+    """One entry per module this member can open: {module, icon, title, desc, url_name}.
+    The route has a second entry, its timeline.
 
     Area leaders only do the practical evaluation, not the questionnaires; a member who
     cannot read the matrix can still propose an impact.
@@ -69,12 +70,25 @@ def module_links(membership):
         links.append(
             {
                 "module": module,
+                "icon": module,
                 "title": title,
                 "desc": desc,
                 "url_name": url_name,
                 "reference": module in REFERENCE,
             }
         )
+        if module == Module.RUTA:
+            # The whole project on one calendar: a view of the route, with its own entry.
+            links.append(
+                {
+                    "module": module,
+                    "icon": "linea",
+                    "title": _("Línea de tiempo"),
+                    "desc": _("Todo el proyecto en un calendario: actividades, fases y cima"),
+                    "url_name": "ruta:linea",
+                    "reference": False,
+                }
+            )
     return links
 
 
@@ -87,28 +101,14 @@ def nav(request):
     match = getattr(request, "resolver_match", None)
     current = match.namespace if match else ""
     on_timeline = current == Module.RUTA and match.url_name == "linea"
-    items = []
-    for link in module_links(membership):
-        items.append(
-            {
-                **link,
-                "href": reverse(link["url_name"], args=[client.slug]),
-                "active": current == link["module"] and not on_timeline,
-            }
-        )
-        if link["module"] == Module.RUTA:
-            # The whole project on one calendar: a view of the route, with its own entry.
-            items.append(
-                {
-                    "module": Module.RUTA,
-                    "icon": "linea",
-                    "title": _("Línea de tiempo"),
-                    "desc": _("Todo el proyecto en un calendario: actividades, fases y cima"),
-                    "href": reverse("ruta:linea", args=[client.slug]),
-                    "active": on_timeline,
-                    "reference": False,
-                }
-            )
+    items = [
+        {
+            **link,
+            "href": reverse(link["url_name"], args=[client.slug]),
+            "active": current == link["module"] and on_timeline == (link["icon"] == "linea"),
+        }
+        for link in module_links(membership)
+    ]
     return {
         "nav_modules": items,
         "nav_home_active": bool(match and match.url_name == "client_home"),
